@@ -16,6 +16,12 @@ phpunit:
   before_script:
     - |
       if grep -q "const VERSION = '11\." "$CI_PROJECT_DIR/$_WEB_ROOT/core/lib/Drupal.php"; then
+        # Use the merged project ignore file with the core test runner.
+        # Remove this override after ClamAV #3596305 is released.
+        core="$CI_PROJECT_DIR/$_WEB_ROOT/core"
+        test ! -e "$core/phpunit.xml"
+        sed 's|value="core/.deprecation-ignore.txt"|value="../.deprecation-ignore.txt"|' \
+          "$core/phpunit.xml.dist" > "$core/phpunit.xml"
         revision=70035c83e5787be85949c428ef7b6f45634ddcaf
         destination="$CI_PROJECT_DIR/$_WEB_ROOT/modules/contrib/file_gate"
         git init --quiet "$destination"
