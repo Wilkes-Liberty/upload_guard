@@ -1,0 +1,15 @@
+<?php
+
+/**
+ * @file
+ * Cleans up bindings when private files are deleted.
+ */
+
+use Drupal\file\FileInterface;
+
+/**
+ * Implements hook_ENTITY_TYPE_delete() for files.
+ */
+function file_gate_upload_guard_file_delete(FileInterface $file): void {
+  \Drupal::keyValue('file_gate_upload_guard')->delete($file->uuid());
+}

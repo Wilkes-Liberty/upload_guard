@@ -1,0 +1,8 @@
+name: Upload Guard
+description: Checks new uploads with ClamAV and rejects unchecked or changed files.
+package: Security
+type: module
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - drupal:file
+  - clamav:clamav (>=2.1)

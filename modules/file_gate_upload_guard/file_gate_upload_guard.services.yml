@@ -1,0 +1,14 @@
+services:
+  file_gate_upload_guard.delivery:
+    class: Drupal\file_gate_upload_guard\EventSubscriber\DeliverySubscriber
+    arguments:
+      - '@upload_guard.policy'
+      - '@entity.repository'
+      - '@file_system'
+      - '@keyvalue'
+      - '@logger.channel.file_gate_upload_guard'
+    tags:
+      - { name: event_subscriber }
+  logger.channel.file_gate_upload_guard:
+    parent: logger.channel_base
+    arguments: ['file_gate_upload_guard']

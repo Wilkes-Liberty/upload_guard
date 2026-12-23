@@ -1,0 +1,19 @@
+parameters:
+  level: 5
+  paths:
+    - src
+    - modules
+    - tests/src
+    - upload_guard.module
+    - upload_guard.install
+  ignoreErrors:
+    -
+      identifier: attribute.notFound
+      message: '#PHPUnit.*(RunTestsInSeparateProcesses|Group)#'
+      path: tests/*
+      reportUnmatched: false
+    -
+      identifier: attribute.notFound
+      message: '#LegacyRequirementsHook#'
+      path: upload_guard.install
+      reportUnmatched: false

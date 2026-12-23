@@ -1,0 +1,8 @@
+name: File Gate Upload Guard
+description: Inspect local private files before releasing File Gate grants and downloads.
+type: module
+package: Security
+core_version_requirement: ^11.4
+dependencies:
+  - upload_guard:upload_guard
+  - file_gate:file_gate

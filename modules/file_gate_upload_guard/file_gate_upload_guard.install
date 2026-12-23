@@ -1,0 +1,13 @@
+<?php
+
+/**
+ * @file
+ * Removes file bindings when the integration is uninstalled.
+ */
+
+/**
+ * Implements hook_uninstall().
+ */
+function file_gate_upload_guard_uninstall(): void {
+  \Drupal::keyValue('file_gate_upload_guard')->deleteAll();
+}

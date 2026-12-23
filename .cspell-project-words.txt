@@ -1,0 +1,6 @@
+ClamAV
+Cerda
+EICAR
+clamav
+sendfile
+scannability

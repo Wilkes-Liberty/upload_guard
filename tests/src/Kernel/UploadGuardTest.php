@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\upload_guard\Kernel;
+
+use Drupal\clamav\Scanner;
+use Drupal\file\Entity\File;
+use Drupal\file\FileInterface;
+use Drupal\file\Validation\FileValidationEvent;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\Validator\ConstraintViolationList;
+
+/**
+ * Tests the actual Drupal validation subscriber with a controlled scanner.
+ *
+ * @group upload_guard
+ */
+#[Group('upload_guard')]
+#[RunTestsInSeparateProcesses]
+final class UploadGuardTest extends GuardTestBase {
+
+  /**
+   * Verifies one scan per new validation and no duplicate ClamAV subscriber.
+   */
+  public function testValidation(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path, 'filesize' => 999]);
+    $verdicts = [Scanner::FILE_IS_CLEAN, Scanner::FILE_IS_INFECTED, Scanner::FILE_IS_UNCHECKED];
+    $scanner = $this->scanner();
+    $scanner->expects($this->exactly(3))->method('scan')->willReturnCallback(function (FileInterface $copy) use (&$verdicts, $path): int {
+      $this->assertNotSame($path, $copy->getFileUri());
+      $this->assertSame('sample', file_get_contents($copy->getFileUri()));
+      $this->assertEquals(6, $copy->getSize());
+      return array_shift($verdicts);
+    });
+    $dispatcher = $this->container->get('event_dispatcher');
+    foreach ([0, 1, 1] as $expected) {
+      $event = new FileValidationEvent($file, new ConstraintViolationList());
+      $dispatcher->dispatch($event);
+      $this->assertCount($expected, $event->violations);
+    }
+    // An existing violation must not trigger a second scan.
+    $dispatcher->dispatch($event);
+    $this->assertCount(1, $event->violations);
+    $file->save();
+    $event = new FileValidationEvent($file, new ConstraintViolationList());
+    $dispatcher->dispatch($event);
+    $this->assertCount(0, $event->violations);
+  }
+
+  /**
+   * Rejects replacements, oversized inputs and untrusted schemes.
+   */
+  public function testIntegrity(): void {
+    $path = 'temporary://sample.txt';
+    $file = File::create(['uri' => $path]);
+    $snapshot = NULL;
+    $scanner = $this->scanner();
+    $scanner->expects($this->once())->method('scan')->willReturnCallback(function (FileInterface $copy) use ($path, &$snapshot): int {
+      $snapshot = $copy->getFileUri();
+      file_put_contents($path, 'after');
+      return Scanner::FILE_IS_CLEAN;
+    });
+    $policy = $this->container->get('upload_guard.policy');
+    foreach (['', str_repeat('a', 33), 'prior'] as $bytes) {
+      file_put_contents($path, $bytes);
+      $this->assertNotNull($policy->inspect($file));
+    }
+    $this->assertNotNull($snapshot);
+    $this->assertFileDoesNotExist($snapshot);
+    $file->setFileUri('https://example.org/sample.txt');
+    $this->assertNotNull($policy->inspect($file));
+  }
+
+  /**
+   * Checks that a late response fails and releases the only scan slot.
+   */
+  public function testLateResult(): void {
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'max_concurrent_scans' => 1,
+      'maximum_seconds' => 1,
+    ]);
+    $path = 'temporary://file.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path]);
+    $slow = TRUE;
+    $this->scanner()->method('scan')->willReturnCallback(static function () use (&$slow): int {
+      if ($slow) {
+        usleep(1100000);
+        $slow = FALSE;
+      }
+      return Scanner::FILE_IS_CLEAN;
+    });
+    $policy = $this->container->get('upload_guard.policy');
+    $this->assertNotNull($policy->inspect($file));
+    $this->assertNull($policy->inspect($file));
+  }
+
+  /**
+   * Blocks old signatures and a missing byte ceiling.
+   */
+  public function testUnavailable(): void {
+    $this->scanner(49 * 3600);
+    $policy = $this->container->get('upload_guard.policy');
+    $this->assertFalse($policy->ready());
+    $this->setSetting('upload_guard', ['maximum_bytes' => 128, 'signature_max_age_hours' => 72]);
+    $this->assertTrue($policy->ready());
+    $this->setSetting('upload_guard', []);
+    $this->assertFalse($policy->ready());
+  }
+
+}

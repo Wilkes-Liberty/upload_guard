@@ -1,0 +1,26 @@
+<?php
+
+/**
+ * @file
+ * Reports the effective upload policy without exposing connection details.
+ */
+
+/**
+ * Implements hook_runtime_requirements().
+ */
+function upload_guard_runtime_requirements(): array {
+  $policy = \Drupal::service('upload_guard.policy');
+  $ready = $policy->ready();
+  $severity = $ready ? 0 : 2;
+  $enum = 'Drupal\Core\Extension\Requirement\RequirementSeverity';
+  return [
+    'upload_guard' => [
+      'title' => t('Upload Guard'),
+      'value' => $ready ? t('Ready') : t('Uploads blocked'),
+      'severity' => enum_exists($enum) ? $enum::from($severity) : $severity,
+      'description' => $ready
+        ? t('Upload limit in bytes: @bytes. Maximum signature age in hours: @hours. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits())
+        : t('Check the configured byte limit, daemon connection and signature updates. Enable ClamAV and block unchecked files.'),
+    ],
+  ];
+}

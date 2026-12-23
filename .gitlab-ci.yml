@@ -1,0 +1,28 @@
+include:
+  - project: project/gitlab_templates
+    ref: main
+    file:
+      - '/includes/include.drupalci.main.yml'
+      - '/includes/include.drupalci.variables.yml'
+      - '/includes/include.drupalci.workflows.yml'
+
+variables:
+  OPT_IN_TEST_PREVIOUS_MAJOR: '1'
+  _AUTORUN_PREVIOUS_MAJOR: 'all'
+  CORE_PREVIOUS_PHP_MIN: '8.3'
+
+# Exercise real File Gate controllers on the supported Drupal major.
+phpunit:
+  before_script:
+    - |
+      if grep -q "const VERSION = '11\." "$CI_PROJECT_DIR/$_WEB_ROOT/core/lib/Drupal.php"; then
+        revision=70035c83e5787be85949c428ef7b6f45634ddcaf
+        destination="$CI_PROJECT_DIR/$_WEB_ROOT/modules/contrib/file_gate"
+        mkdir -p "$destination"
+        curl --fail --silent --show-error --location --retry 3 \
+          "https://git.drupalcode.org/project/file_gate/-/archive/$revision/file_gate-$revision.tar.gz" \
+          --output /tmp/file_gate.tar.gz
+        tar -xzf /tmp/file_gate.tar.gz --strip-components=1 -C "$destination"
+        test -f "$destination/file_gate.info.yml"
+        mv tests/integration/DeliveryTest.php tests/src/Kernel/
+      fi

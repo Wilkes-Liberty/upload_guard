@@ -1,0 +1,14 @@
+<?php
+
+/**
+ * @file
+ * Reports scanner readiness on earlier versions of Drupal.
+ */
+
+/**
+ * Implements hook_requirements().
+ */
+#[\Drupal\Core\Hook\Attribute\LegacyRequirementsHook]
+function upload_guard_requirements($phase): array {
+  return $phase === 'runtime' ? upload_guard_runtime_requirements() : [];
+}

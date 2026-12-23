@@ -1,0 +1,18 @@
+{
+    "name": "drupal/upload_guard",
+    "description": "Enforce upload size, signature freshness and file integrity with ClamAV.",
+    "type": "drupal-module",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://www.drupal.org/project/upload_guard",
+    "authors": [
+        {"name": "Jeremy Michael Cerda", "homepage": "https://www.drupal.org/u/jmcerda"},
+        {"name": "Wilkes & Liberty, LLC", "homepage": "https://wilkesliberty.com"}
+    ],
+    "suggest": {
+        "drupal/file_gate": "Check private files before releasing grants and downloads."
+    },
+    "require": {
+        "drupal/core": "^10.3 || ^11",
+        "drupal/clamav": "^2.1"
+    }
+}

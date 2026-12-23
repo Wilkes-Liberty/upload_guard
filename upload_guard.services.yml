@@ -1,0 +1,13 @@
+parameters:
+  upload_guard.settings_key: upload_guard
+services:
+  upload_guard.policy:
+    class: Drupal\upload_guard\UploadPolicy
+    arguments:
+      - '@clamav'
+      - '@clamav_config'
+      - '@settings'
+      - '@lock'
+      - '@datetime.time'
+      - '@file_system'
+      - '%upload_guard.settings_key%'
