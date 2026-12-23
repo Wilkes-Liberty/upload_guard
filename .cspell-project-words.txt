@@ -4,3 +4,4 @@ EICAR
 clamav
 sendfile
 scannability
+rescanning

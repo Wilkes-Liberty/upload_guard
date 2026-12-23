@@ -18,11 +18,9 @@ phpunit:
       if grep -q "const VERSION = '11\." "$CI_PROJECT_DIR/$_WEB_ROOT/core/lib/Drupal.php"; then
         revision=70035c83e5787be85949c428ef7b6f45634ddcaf
         destination="$CI_PROJECT_DIR/$_WEB_ROOT/modules/contrib/file_gate"
-        mkdir -p "$destination"
-        curl --fail --silent --show-error --location --retry 3 \
-          "https://git.drupalcode.org/project/file_gate/-/archive/$revision/file_gate-$revision.tar.gz" \
-          --output /tmp/file_gate.tar.gz
-        tar -xzf /tmp/file_gate.tar.gz --strip-components=1 -C "$destination"
+        git init --quiet "$destination"
+        git -C "$destination" fetch --quiet --depth=1 https://git.drupalcode.org/project/file_gate.git "$revision"
+        git -C "$destination" checkout --quiet --detach "$revision"
         test -f "$destination/file_gate.info.yml"
         mv tests/integration/DeliveryTest.php tests/src/Kernel/
       fi

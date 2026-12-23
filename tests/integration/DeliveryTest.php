@@ -10,8 +10,6 @@ use Drupal\entity_test\Entity\EntityTest;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
-use Drupal\file_gate\Controller\DownloadController;
-use Drupal\file_gate\Controller\MintController;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -60,9 +58,16 @@ final class DeliveryTest extends GuardTestBase {
   }
 
   /**
-   * Passes controller results through the registered response subscriber.
+   * Resolves the installed route controller and runs response subscribers.
    */
-  private function respond(Request $request, Response $response): Response {
+  private function respond(Request $request, ?Response $response = NULL): Response {
+    if (!$response) {
+      $route = $this->container->get('router.route_provider')->getRouteByName($request->attributes->get('_route'));
+      $request->attributes->set('_controller', $route->getDefault('_controller'));
+      $controller = $this->container->get('controller_resolver')->getController($request);
+      $this->assertIsCallable($controller);
+      $response = $controller($request);
+    }
     $event = new ResponseEvent($this->container->get('http_kernel'), $request, HttpKernelInterface::MAIN_REQUEST, $response);
     $this->container->get('event_dispatcher')->dispatch($event, KernelEvents::RESPONSE);
     return $event->getResponse();
@@ -104,20 +109,19 @@ final class DeliveryTest extends GuardTestBase {
     $mint = Request::create('/api/file-gate/mint', 'POST', [], [], [], [], json_encode(['file' => $file->uuid()]));
     $mint->attributes->set('_route', 'file_gate.mint');
     $mint->headers->set('Authorization', 'Basic ' . base64_encode('mint:test-key'));
-    $grant = $this->respond($mint, MintController::create($this->container)->mint($mint));
+    $grant = $this->respond($mint);
     $this->assertSame(200, $grant->getStatusCode());
     $download = Request::create(json_decode($grant->getContent(), TRUE)['path']);
     $download->attributes->set('_route', 'file_gate.download');
-    $controller = DownloadController::create($this->container);
-    $result = $this->respond($download, $controller->download($download));
+    $result = $this->respond($download);
     $this->assertInstanceOf(BinaryFileResponse::class, $result);
     file_put_contents($uri, 'replaced');
     ob_start();
     $result->sendContent();
     $this->assertSame('original', ob_get_clean());
-    $this->assertSame(503, $this->respond($download, $controller->download($download))->getStatusCode());
+    $this->assertSame(503, $this->respond($download)->getStatusCode());
     file_put_contents($uri, 'original');
-    $this->assertSame(503, $this->respond($download, $controller->download($download))->getStatusCode());
+    $this->assertSame(503, $this->respond($download)->getStatusCode());
     $this->assertSame(403, $this->respond($download, new Response('', 403))->getStatusCode());
   }
 
