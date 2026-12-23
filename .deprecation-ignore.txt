@@ -1,0 +1,2 @@
+# ClamAV 2.1.0 implements the legacy status hook. Remove when migrated.
+%^clamav_requirements without a #\[LegacyRequirementsHook\] attribute is deprecated in drupal:11\.3\.0 and removed in drupal:13\.0\.0\. See https://www\.drupal\.org/node/3549685$%

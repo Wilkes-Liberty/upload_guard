@@ -32,6 +32,18 @@ clamped to those ranges. A late result is rejected when control returns.
 The policy cannot interrupt a blocked socket. Each scan slot expires after
 120 seconds. Keep transport limits comfortably below that lease.
 
+## Check readiness
+
+With Drush 13, run **drush upload-guard:status**. I use the JSON result
+and exit code in deployment checks. Exit 0 means the daemon and limits
+passed and the expected validation subscriber is registered exactly once.
+Exit 1 means a check failed. The report includes the effective limits and
+whether the optional delivery bridge is enabled. It does not scan a file.
+
+Trusted integrations can inject Drupal\upload_guard\Status and call report()
+to obtain the same fixed fields. Keep operational data restricted to trusted
+operators. The module registers no remote tools or public status endpoints.
+
 ## Coverage
 
 I replace the ClamAV validation subscriber while retaining its scanner

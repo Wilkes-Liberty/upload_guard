@@ -8,6 +8,7 @@ use Drupal\clamav\Scanner;
 use Drupal\file\Entity\File;
 use Drupal\file\FileInterface;
 use Drupal\file\Validation\FileValidationEvent;
+use Drupal\upload_guard\Status;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -20,6 +21,29 @@ use Symfony\Component\Validator\ConstraintViolationList;
 #[Group('upload_guard')]
 #[RunTestsInSeparateProcesses]
 final class UploadGuardTest extends GuardTestBase {
+
+  /**
+   * Tests listener drift and the exact public status schema.
+   */
+  public function testStatus(): void {
+    $this->scanner()->expects($this->never())->method('scan');
+    $reader = $this->container->get(Status::class);
+    $initial = $reader->report();
+    $this->assertSame([
+      'ready' => TRUE,
+      'scanner_ready' => TRUE,
+      'validation_ready' => TRUE,
+      'file_gate_enabled' => FALSE,
+      'maximum_bytes' => 32,
+      'signature_max_age_hours' => 48,
+      'max_concurrent_scans' => 2,
+      'maximum_seconds' => 60,
+    ], $initial);
+    $subscriber = $this->container->get('clamav.file_validation_subscriber');
+    $this->container->get('event_dispatcher')->removeListener(FileValidationEvent::class, [$subscriber, 'validate']);
+    $this->assertFalse($reader->report()['ready']);
+    $this->assertFalse($reader->report()['validation_ready']);
+  }
 
   /**
    * Verifies one scan per new validation and no duplicate ClamAV subscriber.
