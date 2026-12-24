@@ -1,0 +1,3 @@
+services:
+  Drupal\upload_guard_flysystem\FlysystemImport:
+    arguments: ['@?flysystem_factory', '@Drupal\upload_guard_storage\VerifiedWriter', '@upload_guard.policy']

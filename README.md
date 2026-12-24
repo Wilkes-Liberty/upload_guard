@@ -225,6 +225,144 @@ refuses unsupported private storage and never issues a direct object URL.
 Deleting the file removes its binding. Uninstalling the bridge
 removes all bindings. Keep the bridge enabled to retain this protection.
 
+## Choose an integration
+
+Existing installations keep their current policy. Install the updated code,
+run database updates and rebuild caches. Enable one integration at a time
+on a test site. No new role grants, existing file scans or bucket changes
+are automatic. Keep scanners running while disabling integrations and
+drain pending work before removing a queue worker.
+
+| Module | When I use it | What I verify |
+| --- | --- | --- |
+| upload_guard_reports | Reports → Upload Guard coverage | Scanner health, validator conflicts, field destinations |
+| upload_guard_storage | Core uploads and Drupal writes | Same-device publication and a storage probe |
+| upload_guard_downloads | Core private downloads | Access denial, successful delivery and scanner outage |
+| upload_guard_signed | Account-specific private links | Expiry, changed content and revoked access |
+| upload_guard_quarantine | Deferred processing through cron | Isolated intake, queue latency, retries and cleanup |
+| upload_guard_flysystem | Imports from trusted mounts | Source authorization, exact size and collision refusal |
+| upload_guard_s3fs | Verified S3 File System destinations | Private bucket policy, checksums and conditional creation |
+| file_gate_upload_guard | File Gate responses | Grant, redemption and single-use behavior |
+
+### Coverage and diagnostics
+
+Give **View Upload Guard coverage** only to trusted operators. The report
+at /admin/reports/upload-guard reads configuration and scanner status.
+It lists field definitions without inspecting user content. It cannot prove
+coverage of custom code, direct object writes or download URLs.
+
+Run the read-only status command first. With Verified Storage enabled,
+the second command writes and removes one small random text file.
+
+~~~sh
+drush upload-guard:status
+drush upload-guard:probe private
+~~~
+
+The probe accepts private, temporary, public or s3. Public tests can be
+visible. An unsuccessful command reports the stage and random probe name.
+Check the destination before cleanup. A versioned bucket may retain earlier
+versions. If the scanner is ready but a local write fails, compare PHP and
+Drush temporary directories, filesystem devices and hard link support.
+For remote failures check credentials, the active wrapper and write policy.
+
+### Private and signed downloads
+
+Private Downloads checks successful core private file responses after
+Drupal authorizes access. It serves the verified snapshot with private,
+no-store caching. It returns the whole file without byte ranges. Failed
+inspection returns 503. Test HEAD and GET with your proxies. Disable
+offloading. Custom routes, public files and direct bucket URLs need their
+own controls.
+
+Signed Downloads adds a service for applications that need short-lived
+links. Inject Drupal\upload_guard_signed\SignedDownload. For a saved
+private file and the current signed-in account, request a two-minute link.
+
+~~~php
+$url = $issuer->issue($file, 120);
+~~~
+
+Use the returned Drupal URL in an uncacheable response. Keep links out of
+analytics, shared caches and logs. Use HTTPS. The maximum is 900 seconds.
+A link can be reused by that account until expiry. Redemption repeats core
+download authorization and checks the inspected version. Issuing a link
+does not revoke other authorized Drupal routes. This is a Drupal proxy,
+so the client never needs storage credentials or a direct object URL.
+
+### Deferred inspection
+
+Set a dedicated absolute local directory owned by the PHP and queue user,
+mode 0700, outside the web root and all served directories. Keep it on the
+same private host or protected shared volume for every worker. Set a disk
+quota and rate limit the calling endpoint. Never serve this directory.
+
+~~~php
+$settings['upload_guard_quarantine_directory'] = '/srv/private-intake';
+~~~
+
+Inject Drupal\upload_guard_quarantine\Quarantine into the authenticated
+intake service. Authorize uploads, enforce type and size limits and supply
+a readable stream. Close the stream in the caller.
+
+~~~php
+$id = $quarantine->submit($stream, $expectedBytes);
+$decision = $quarantine->status($id);
+~~~
+
+Run cron or drush queue:run upload_guard_quarantine. Pending files cannot
+be downloaded through the module. Only approved results include a private
+URI. The application must enforce ownership, validate the format, register
+approved files if needed and manage their retention. Withheld results
+include scanner outages. Investigate the cause and resubmit from a trusted
+source. Unknown means missing or expired. Results expire after 24 hours.
+Cron removes abandoned intake files older than a day. Reconcile approved
+objects separately after interrupted writes. Do not remove the module
+until the queue is empty and the directory has been reviewed.
+
+### Flysystem imports
+
+With Upload Guard Flysystem enabled, inject
+Drupal\upload_guard_flysystem\FlysystemImport. For Flysystem 3 supply
+a trusted reader and authorize the source key in the application.
+
+~~~php
+$uri = $importer->fromMount($reader, 'incoming/report.pdf', 'private://report.pdf');
+~~~
+
+On a site already using Drupal Flysystem, explicitly allow the source
+scheme in settings.php and use the factory integration.
+
+~~~php
+$settings['upload_guard_flysystem_sources'] = ['archive'];
+~~~
+
+~~~php
+$uri = $importer->copy('archive://incoming/report.pdf', 'private://report.pdf');
+~~~
+
+The destination must be a trusted, explicit filename on supported local
+storage or S3FS. Imports require an exact readable length, refuse replacement
+and leave the source intact. The adapter does not intercept direct Flysystem
+writes. Review upstream package advisories before choosing a provider.
+
+### Recipes
+
+On Drupal versions supporting recipes, run from the Drupal web root.
+Install dependencies with Composer first. Configure the scanner and limits
+before applying a recipe. Review the modules it enables on a disposable
+copy. Recipes add no permissions or new content types.
+
+~~~sh
+php core/scripts/drupal recipe modules/contrib/upload_guard/recipes/private
+~~~
+
+Replace private with media, webform or api for the other recipes. Webform
+requires the Webform project. The api recipe enables JSON:API, which can
+expose additional routes. Review entity access before use. Apply only the
+recipe you need. Test a clean upload, a refused sample and scanner outage
+through the actual form or endpoint before accepting traffic.
+
 ## Testing
 
 Run tests/src with Drupal PHPUnit. With File Gate installed on Drupal 11.4+

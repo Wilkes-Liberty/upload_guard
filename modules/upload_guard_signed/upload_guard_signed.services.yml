@@ -1,0 +1,3 @@
+services:
+  Drupal\upload_guard_signed\SignedDownload:
+    arguments: ['@current_user', '@datetime.time', '@private_key', '@entity.repository', '@class_resolver', '@Drupal\upload_guard_storage\VerifiedWriter', '@Drupal\upload_guard_downloads\PrivateDelivery']

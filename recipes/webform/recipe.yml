@@ -1,0 +1,7 @@
+name: 'Upload Guard for Webform uploads'
+description: 'Enable inspection and reporting for Webform uploads. Configure the scanner before use.'
+type: 'Security'
+install:
+  - webform
+  - upload_guard
+  - upload_guard_reports

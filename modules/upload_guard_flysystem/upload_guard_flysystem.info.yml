@@ -1,0 +1,7 @@
+name: Upload Guard Flysystem
+description: Import objects from explicitly approved Flysystem schemes.
+type: module
+package: Security
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - upload_guard:upload_guard_storage

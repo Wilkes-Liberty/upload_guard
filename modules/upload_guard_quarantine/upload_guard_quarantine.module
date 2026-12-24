@@ -1,0 +1,15 @@
+<?php
+
+/**
+ * @file
+ * Removes abandoned intake files.
+ */
+
+use Drupal\upload_guard_quarantine\Quarantine;
+
+/**
+ * Implements hook_cron().
+ */
+function upload_guard_quarantine_cron(): void {
+  \Drupal::service(Quarantine::class)->expire();
+}

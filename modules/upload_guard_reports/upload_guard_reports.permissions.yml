@@ -1,0 +1,4 @@
+view upload guard coverage:
+  title: 'View Upload Guard coverage'
+  description: 'Inspect scanner readiness, active integrations and configured file fields.'
+  restrict access: true

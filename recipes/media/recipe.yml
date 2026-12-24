@@ -1,0 +1,7 @@
+name: 'Upload Guard for Media uploads'
+description: 'Enable inspection and reporting for Media uploads. Configure the scanner before use.'
+type: 'Security'
+install:
+  - media
+  - upload_guard
+  - upload_guard_reports

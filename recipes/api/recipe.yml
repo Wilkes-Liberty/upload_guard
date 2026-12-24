@@ -1,0 +1,7 @@
+name: 'Upload Guard for JSON:API uploads'
+description: 'Enable inspection and reporting for JSON:API uploads. Configure the scanner before use.'
+type: 'Security'
+install:
+  - jsonapi
+  - upload_guard
+  - upload_guard_reports

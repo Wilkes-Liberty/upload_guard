@@ -1,0 +1,13 @@
+upload_guard_signed.download:
+  path: '/upload-guard/download/{uuid}/{expires}/{digest}/{signature}'
+  defaults:
+    _controller: 'Drupal\upload_guard_signed\SignedDownload::download'
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    uuid: '[0-9a-f-]{36}'
+    expires: '[0-9]{1,11}'
+    digest: '[a-f0-9]{64}'
+    signature: '[a-zA-Z0-9_-]{43}'
+  methods: [GET, HEAD]
+  options:
+    no_cache: true

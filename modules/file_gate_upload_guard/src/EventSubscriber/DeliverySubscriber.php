@@ -9,6 +9,7 @@ use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\file\FileInterface;
+use Drupal\upload_guard\DeliverySnapshot;
 use Drupal\upload_guard\UploadPolicy;
 use Drupal\upload_guard_storage\VerifiedWriter;
 use Psr\Log\LoggerInterface;
@@ -83,7 +84,7 @@ final class DeliverySubscriber implements EventSubscriberInterface {
           throw new \UnexpectedValueException();
         }
         if ($response instanceof BinaryFileResponse) {
-          $response->setFile($this->snapshot($snapshot, $digest));
+          $response->setFile(DeliverySnapshot::copy($snapshot, $digest));
         }
       };
       $path = $this->fileSystem->realpath($uri);
@@ -109,27 +110,6 @@ final class DeliverySubscriber implements EventSubscriberInterface {
     $denied = $mint ? new JsonResponse(['error' => $message], 503) : new Response($message, 503);
     $denied->headers->set('Cache-Control', 'private, no-store');
     $event->setResponse($denied);
-  }
-
-  /**
-   * Serves the verified bytes even if the original is replaced after checks.
-   */
-  private function snapshot(string $path, string $digest): \SplTempFileObject {
-    $copy = new \SplTempFileObject();
-    $input = new \SplFileObject($path, 'rb');
-    $hash = hash_init('sha256');
-    while (!$input->eof()) {
-      $chunk = $input->fread(65536);
-      if ($chunk === FALSE || $copy->fwrite($chunk) !== strlen($chunk)) {
-        throw new \RuntimeException();
-      }
-      hash_update($hash, $chunk);
-    }
-    if (!hash_equals($digest, hash_final($hash))) {
-      throw new \RuntimeException();
-    }
-    $copy->rewind();
-    return $copy;
   }
 
 }

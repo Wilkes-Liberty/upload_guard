@@ -1,0 +1,5 @@
+upload_guard_reports.coverage:
+  title: 'Upload Guard coverage'
+  description: 'Check readiness and review file and image storage destinations.'
+  route_name: upload_guard_reports.coverage
+  parent: system.admin_reports

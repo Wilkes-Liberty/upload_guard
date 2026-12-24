@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\upload_guard\Kernel;
+
+use Drupal\clamav\Scanner;
+use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\file\Entity\File;
+use Drupal\upload_guard_downloads\PrivateDelivery;
+use Drupal\upload_guard_flysystem\FlysystemImport;
+use Drupal\upload_guard_quarantine\Quarantine;
+use Drupal\upload_guard_reports\Coverage;
+use Drupal\upload_guard_signed\SignedDownload;
+use Drupal\user\Entity\User;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+
+/**
+ * Exercises delivery, reporting and queue integration with real Drupal files.
+ *
+ * @group upload_guard
+ */
+#[Group('upload_guard')]
+#[RunTestsInSeparateProcesses]
+final class ExtensionsTest extends GuardTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = [
+    'clamav',
+    'upload_guard_storage',
+    'upload_guard_downloads',
+    'upload_guard_signed',
+    'upload_guard_reports',
+    'upload_guard_flysystem',
+    'upload_guard_quarantine',
+  ];
+
+  /**
+   * Unique test directory.
+   */
+  private string $directory;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function bootEnvironment(): void {
+    parent::bootEnvironment();
+    $this->directory = sys_get_temp_dir() . '/intake-' . bin2hex(random_bytes(10));
+    mkdir($this->directory, 0700);
+    mkdir($this->directory . '/private', 0700);
+    mkdir($this->directory . '/pending', 0700);
+    $this->setSetting('file_private_path', $this->directory . '/private');
+    $this->setSetting('upload_guard_quarantine_directory', $this->directory . '/pending');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function tearDown(): void {
+    if (isset($this->directory)) {
+      $this->container->get('file_system')->deleteRecursive($this->directory);
+    }
+    parent::tearDown();
+  }
+
+  /**
+   * Checks fresh snapshots, changed sources and withheld responses.
+   */
+  public function testDelivery(): void {
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN, Scanner::FILE_IS_INFECTED);
+    $uri = 'private://sample.txt';
+    file_put_contents($uri, 'original');
+    $service = $this->container->get(PrivateDelivery::class);
+    $response = $service->deliver(new BinaryFileResponse($uri), NULL, FALSE);
+    $this->assertSame(200, $response->getStatusCode());
+    file_put_contents($uri, 'changed');
+    ob_start();
+    $response->sendContent();
+    $this->assertSame('original', ob_get_clean());
+    $this->assertSame(503, $service->deliver(new BinaryFileResponse($uri), NULL, FALSE)->getStatusCode());
+    $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+  }
+
+  /**
+   * Exercises a real queue claim, duplicate delivery and intake tampering.
+   */
+  public function testQueue(): void {
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $service = $this->container->get(Quarantine::class);
+    $queue = $this->container->get('queue')->get('upload_guard_quarantine', TRUE);
+    $worker = $this->container->get('plugin.manager.queue_worker')->createInstance('upload_guard_quarantine');
+    foreach (['approved', 'withheld'] as $state) {
+      $stream = fopen('php://temp', 'w+b');
+      fwrite($stream, 'original');
+      rewind($stream);
+      $id = $service->submit($stream);
+      fclose($stream);
+      $pending = $service->status($id);
+      $this->assertSame(['state' => 'pending'], $pending);
+      $item = $queue->claimItem();
+      $this->assertIsObject($item);
+      $this->assertSame($id, $item->data);
+      $path = $this->directory . '/pending/' . $id;
+      if ($state === 'withheld') {
+        chmod($path, 0600);
+        file_put_contents($path, 'changed');
+      }
+      $worker->processItem($id);
+      $worker->processItem($id);
+      $queue->deleteItem($item);
+      $this->assertFileDoesNotExist($path);
+      $result = $service->status($id);
+      $this->assertSame($state, $result['state']);
+      if ($state === 'approved') {
+        $this->assertSame('original', file_get_contents($result['uri']));
+      }
+      else {
+        $this->assertArrayNotHasKey('uri', $result);
+      }
+    }
+    $build = Coverage::create($this->container)->report();
+    $this->assertSame(0, $build['#cache']['max-age']);
+    $this->assertNotEmpty($build['status']['#rows']);
+  }
+
+  /**
+   * Rejects partial Flysystem reads before the destination is published.
+   */
+  public function testIncompleteSource(): void {
+    $mount = new class {
+
+      /**
+       * Advertises more bytes than the stream actually contains.
+       */
+      public function fileSize(string $key): int {
+        return 10;
+      }
+
+      /**
+       * Returns a short read.
+       */
+      public function readStream(string $key) {
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, 'short');
+        rewind($stream);
+        return $stream;
+      }
+
+    };
+    $service = $this->container->get(FlysystemImport::class);
+    try {
+      $service->fromMount($mount, 'item', 'private://short.txt');
+      $this->fail('An incomplete import was accepted.');
+    }
+    catch (FileWriteException $e) {
+      $this->assertStringContainsString('incomplete', $e->getMessage());
+      $this->assertFileDoesNotExist($this->directory . '/private/short.txt');
+    }
+  }
+
+  /**
+   * Requires authorized private access, a stable version and the same account.
+   */
+  public function testSigned(): void {
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $user = User::create(['name' => 'owner', 'status' => 1]);
+    $user->save();
+    $this->container->get('current_user')->setAccount($user);
+    $uri = 'private://sample.txt';
+    file_put_contents($uri, 'original');
+    $file = File::create(['uri' => $uri, 'uid' => $user->id(), 'status' => 0]);
+    $file->save();
+    $service = $this->container->get(SignedDownload::class);
+    $args = $service->issue($file)->getRouteParameters();
+    $args['expires'] = (string) $args['expires'];
+    $request = Request::create('/');
+    $this->assertSame(200, $service->download($request, ...$args)->getStatusCode());
+    file_put_contents($uri, 'different');
+    $this->assertSame(503, $service->download($request, ...$args)->getStatusCode());
+    $other = User::create(['name' => 'other', 'status' => 1]);
+    $other->save();
+    $this->container->get('current_user')->setAccount($other);
+    $this->expectException(AccessDeniedHttpException::class);
+    $service->download($request, ...$args);
+  }
+
+}

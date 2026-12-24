@@ -1,0 +1,5 @@
+services:
+  Drupal\upload_guard_downloads\PrivateDelivery:
+    arguments: ['@Drupal\upload_guard_storage\VerifiedWriter']
+    tags:
+      - { name: event_subscriber }

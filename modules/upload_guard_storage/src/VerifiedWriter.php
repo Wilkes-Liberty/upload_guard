@@ -37,7 +37,7 @@ final class VerifiedWriter {
    *
    * The caller owns the stream. No destination is opened before inspection.
    */
-  public function write(mixed $data, string $destination, FileExists|int $fileExists = FileExists::Rename): string {
+  public function write(mixed $data, string $destination, FileExists|int $fileExists = FileExists::Rename, ?int $expected = NULL): string {
     $destination = $this->destinationUri($destination);
     $this->checkUri($destination);
     if (is_int($fileExists) && !in_array($fileExists, [0, 1, 2], TRUE)) {
@@ -52,7 +52,7 @@ final class VerifiedWriter {
     }
     $pending = new VerifiedSnapshot();
     try {
-      $this->inspectData($data, basename($uri), $pending->retain(...));
+      $this->inspectData($data, basename($uri), $pending->retain(...), $expected);
       $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
       $this->fs->chmod($uri);
       return $uri;
@@ -63,15 +63,53 @@ final class VerifiedWriter {
   }
 
   /**
+   * Publishes a queued local input only if its original digest still matches.
+   */
+  public function publishIntake(string $path, string $expected, string $uri): void {
+    $this->checkUri($uri);
+    if (!str_starts_with($uri, 'private://') || realpath($path) !== $path || !is_file($path)) {
+      throw new FileWriteException('Expected a private intake destination and local source.');
+    }
+    $file = File::create(['uri' => $path, 'filename' => basename($path)]);
+    $snapshot = new VerifiedSnapshot();
+    try {
+      $error = $this->policy->inspect($file, static function (string $path, string $digest) use ($expected, $snapshot): void {
+        if (!hash_equals($expected, $digest)) {
+          throw new FileWriteException('Intake bytes changed.');
+        }
+        $snapshot->retain($path, $digest);
+      });
+      if ($error !== NULL) {
+        throw new FileWriteException($error);
+      }
+      $this->publish($snapshot, $uri, FALSE);
+      $this->fs->chmod($uri);
+    }
+    finally {
+      $snapshot->release();
+    }
+  }
+
+  /**
    * Reads an authorized private object once and hands off only scanned bytes.
    *
    * Callers must complete access checks before invoking this method.
    */
   public function inspectPrivate(string $uri, \Closure $onClean): void {
     $this->checkUri($uri);
-    if (!str_starts_with($uri, 'private://') || !$this->remote?->supports($uri)) {
+    if (!str_starts_with($uri, 'private://')) {
       throw new FileWriteException('Expected a supported private object.');
     }
+    if (!$this->remote?->supports($uri)) {
+      // Require a canonical path inside the configured private directory.
+      $root = $this->fs->realpath('private://');
+      $path = $this->fs->realpath($uri);
+      if (!$root || !$path || $path !== $root . '/' . substr($uri, 10) || realpath($path) !== $path || is_link($uri) || !is_file($path)) {
+        throw new FileWriteException('The private path cannot be verified.');
+      }
+      $uri = $path;
+    }
+    clearstatcache(TRUE, $uri);
     $size = filesize($uri);
     if (!$size || $size > $this->policy->limits()['@bytes']) {
       throw new FileWriteException('The object is unavailable or exceeds the limit.');
