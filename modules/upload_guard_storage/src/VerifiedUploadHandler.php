@@ -23,6 +23,11 @@ final class VerifiedUploadHandler extends FileUploadHandler {
   private UploadValidationSubscriber $guard;
 
   /**
+   * Publishes the verified snapshot using the configured storage backend.
+   */
+  private VerifiedWriter $writer;
+
+  /**
    * Snapshot owned by the active handler call.
    */
   private ?VerifiedSnapshot $pending = NULL;
@@ -35,8 +40,9 @@ final class VerifiedUploadHandler extends FileUploadHandler {
   /**
    * Injects the validation subscriber across core constructor versions.
    */
-  public function setGuard(UploadValidationSubscriber $guard): void {
+  public function setGuard(UploadValidationSubscriber $guard, VerifiedWriter $writer): void {
     $this->guard = $guard;
+    $this->writer = $writer;
   }
 
   /**
@@ -74,7 +80,7 @@ final class VerifiedUploadHandler extends FileUploadHandler {
     if (realpath($source) === $this->fileSystem->realpath($uri)) {
       return FALSE;
     }
-    $this->pending->publish($this->fileSystem, $uri, $this->replace);
+    $this->writer->publish($this->pending, $uri, $this->replace);
     // PHP removes genuine HTTP uploads. Core input streams need cleanup here.
     if (!$uploadedFile instanceof FormUploadedFile && is_file($source) && !is_link($source)) {
       unlink($source);

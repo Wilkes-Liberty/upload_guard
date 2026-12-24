@@ -39,6 +39,7 @@ final class UploadGuardTest extends GuardTestBase {
       'scanner_ready' => TRUE,
       'scanner_checks' => ['clamav' => 'ready'],
       'verified_storage' => FALSE,
+      's3fs_enabled' => FALSE,
       'validation_ready' => TRUE,
       'file_gate_enabled' => FALSE,
       'maximum_bytes' => 32,

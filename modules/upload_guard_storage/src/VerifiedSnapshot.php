@@ -36,23 +36,32 @@ final class VerifiedSnapshot {
   }
 
   /**
-   * Publishes locally without a copy fallback or a partial public file.
+   * Publishes inspected bytes without a copy fallback or a partial public file.
    */
-  public function publish(FileSystemInterface $fs, string $uri, bool $replace): void {
-    if (!$this->path || !preg_match('~^(public|private|temporary)://(.+)$~D', $uri, $parts)
+  public function publish(FileSystemInterface $fs, string $uri, bool $replace, ?RemoteStorageInterface $remote): void {
+    if (!$this->path || !preg_match('~^([a-z][a-z0-9+.-]*)://(.+)$~D', $uri, $parts)
       || str_contains($uri, '\\') || str_contains($uri, "\0")
       || array_intersect(['', '.', '..'], explode('/', $parts[2]))) {
-      throw new FileWriteException('Verified storage requires a local file destination.');
+      throw new FileWriteException('Verified storage requires a valid file destination.');
     }
     clearstatcache();
+    if (is_link($this->path) || !is_file($this->path) || !hash_equals($this->digest, hash_file('sha256', $this->path))) {
+      throw new FileWriteException('The inspected file has changed.');
+    }
+    if ($remote && $remote->supports($uri)) {
+      $remote->publish($this->path, $this->digest, $uri, $replace);
+      return;
+    }
+    if (!in_array($parts[1], ['public', 'private', 'temporary'], TRUE)) {
+      throw new FileWriteException('No verified storage provider is available.');
+    }
     $root = $fs->realpath($parts[1] . '://');
     $target = $root . DIRECTORY_SEPARATOR . $parts[2];
     $directory = dirname($target);
     // Resolve the parent separately. Never follow an existing destination link.
     if (!$root || realpath($directory) !== $directory || is_link($target)
-      || $fs->realpath($uri) !== $target || is_link($this->path)
-      || stat($directory)['dev'] !== stat($this->path)['dev']
-      || !hash_equals($this->digest, hash_file('sha256', $this->path))) {
+      || $fs->realpath($uri) !== $target
+      || stat($directory)['dev'] !== stat($this->path)['dev']) {
       throw new FileWriteException('The destination or inspected file cannot be verified.');
     }
     if ($replace) {

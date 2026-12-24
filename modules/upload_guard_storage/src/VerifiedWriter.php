@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\upload_guard_storage;
+
+use Drupal\Core\File\Exception\FileExistsException;
+use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\Core\File\FileExists;
+use Drupal\Core\File\FileSystemInterface;
+use Drupal\file\Entity\File;
+use Drupal\upload_guard\UploadPolicy;
+
+/**
+ * Shared publication boundary for uploads, managed files and direct writes.
+ */
+final class VerifiedWriter {
+
+  /**
+   * Constructs the writer.
+   */
+  public function __construct(
+    private readonly FileSystemInterface $fs,
+    private readonly UploadPolicy $policy,
+    private readonly ?RemoteStorageInterface $remote,
+  ) {}
+
+  /**
+   * Publishes an upload already inspected during file validation.
+   */
+  public function publish(VerifiedSnapshot $snapshot, string $uri, bool $replace): void {
+    $snapshot->publish($this->fs, $uri, $replace, $this->remote);
+  }
+
+  /**
+   * Accepts raw bytes or an open, readable stream at its current position.
+   *
+   * The caller owns the stream. No destination is opened before inspection.
+   */
+  public function write(mixed $data, string $destination, FileExists|int $fileExists = FileExists::Rename): string {
+    $destination = $this->destinationUri($destination);
+    $this->checkUri($destination);
+    $maximum = $this->policy->limits()['@bytes'];
+    if (is_int($fileExists) && !in_array($fileExists, [0, 1, 2], TRUE)) {
+      throw new FileWriteException('Unknown file collision policy.');
+    }
+    if ($maximum < 1 || $maximum > 1073741824) {
+      throw new FileWriteException('File inspection is unavailable.');
+    }
+    if (is_dir($destination)) {
+      throw new FileWriteException('Provide a filename for the destination.');
+    }
+    $uri = $this->fs->getDestinationFilename($destination, $fileExists);
+    if ($uri === FALSE) {
+      throw new FileExistsException('The destination already exists.');
+    }
+    $path = tempnam(sys_get_temp_dir(), 'upload-import-');
+    if (!$path) {
+      throw new FileWriteException('Cannot stage the import.');
+    }
+    $pending = new VerifiedSnapshot();
+    try {
+      if (str_starts_with($path, DRUPAL_ROOT . DIRECTORY_SEPARATOR)) {
+        throw new FileWriteException('An external temporary directory is required.');
+      }
+      if (is_resource($data) && get_resource_type($data) === 'stream') {
+        $output = fopen($path, 'wb');
+        if (!$output) {
+          throw new FileWriteException('Cannot stage the stream.');
+        }
+        try {
+          $size = stream_copy_to_stream($data, $output, $maximum + 1);
+          if (!$size || $size > $maximum || !feof($data) || !fflush($output)) {
+            throw new FileWriteException('The stream was incomplete or exceeded the limit.');
+          }
+        }
+        finally {
+          fclose($output);
+        }
+      }
+      elseif (!is_string($data) || $data === '' || strlen($data) > $maximum || file_put_contents($path, $data) !== strlen($data)) {
+        throw new FileWriteException('The data could not be staged within the scan limit.');
+      }
+      $file = File::create(['uri' => $path, 'filename' => basename($uri)]);
+      $error = $this->policy->inspect($file, $pending->retain(...));
+      if ($error !== NULL) {
+        throw new FileWriteException($error);
+      }
+      $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
+      $this->fs->chmod($uri);
+      return $uri;
+    }
+    finally {
+      $pending->release();
+      unlink($path);
+    }
+  }
+
+  /**
+   * Copies through a bounded scan. Removes a local source only after success.
+   */
+  public function transfer(string $source, string $destination, FileExists|int $fileExists, bool $move): string {
+    if (str_contains($source, '://')) {
+      $this->checkUri($source);
+    }
+    $destination = $this->destinationUri($destination);
+    $this->checkUri($destination, TRUE);
+    if (is_dir($destination)) {
+      $destination .= (str_ends_with($destination, '/') ? '' : '/') . basename($source);
+    }
+    $local = $this->fs->realpath($source);
+    if (!$local && ($move || !$this->remote || !$this->remote->supports($source))) {
+      throw new FileWriteException('Use an approved source. Remote moves require version-aware deletion.');
+    }
+    if ($source === $destination || ($local && (is_link($source) || !is_file($local) || $local === $this->fs->realpath($destination)))) {
+      throw new FileWriteException('The source must be a separate regular file.');
+    }
+    $input = fopen($source, 'rb');
+    if (!$input) {
+      throw new FileWriteException('Cannot read the source file.');
+    }
+    try {
+      $before = fstat($input);
+      $uri = $this->write($input, $destination, $fileExists);
+      if ($move) {
+        clearstatcache();
+        $current = lstat($local);
+        if (!$before || !$current || $before['dev'] !== $current['dev']
+          || $before['ino'] !== $current['ino'] || $before['size'] !== $current['size']
+          || $before['mtime'] !== $current['mtime'] || !$this->fs->unlink($source)) {
+          throw new FileWriteException('Published the inspected copy but could not safely remove its source.');
+        }
+      }
+      return $uri;
+    }
+    finally {
+      fclose($input);
+    }
+  }
+
+  /**
+   * Accepts bare file paths only within an existing local storage root.
+   */
+  private function destinationUri(string $path): string {
+    if (str_contains($path, '://')) {
+      return $path;
+    }
+    if (str_contains($path, "\0") || is_link($path) || in_array('..', explode('/', $path), TRUE)) {
+      throw new FileWriteException('Use a canonical file destination.');
+    }
+    $parent = realpath(dirname($path));
+    if ($parent !== FALSE) {
+      foreach (['private://', 'public://', 'temporary://'] as $scheme) {
+        $root = $this->fs->realpath($scheme);
+        if ($root && str_starts_with($parent . '/', $root . '/')) {
+          return $scheme . substr($parent . '/' . basename($path), strlen($root) + 1);
+        }
+      }
+    }
+    throw new FileWriteException('Destination outside the local storage roots.');
+  }
+
+  /**
+   * Rejects unregistered or untrusted streams before any wrapper I/O.
+   */
+  private function checkUri(string $uri, bool $directory = FALSE): void {
+    if (!preg_match('~^([a-z][a-z0-9+.-]*)://(.*)$~D', $uri, $parts)
+      || str_contains($uri, '\\') || str_contains($uri, "\0")
+      || (!$directory && str_ends_with($uri, '/'))
+      || array_intersect(['.', '..'], explode('/', $parts[2]))
+      || (!in_array($parts[1], ['public', 'private', 'temporary'], TRUE) && !$this->remote?->supports($uri))) {
+      throw new FileWriteException('Use a supported storage URI.');
+    }
+  }
+
+}

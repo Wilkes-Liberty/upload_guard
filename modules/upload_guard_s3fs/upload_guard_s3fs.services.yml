@@ -1,0 +1,4 @@
+services:
+  upload_guard_storage.remote:
+    class: Drupal\upload_guard_s3fs\S3fsPublisher
+    arguments: ['@stream_wrapper_manager', '@s3fsfileservice', '@s3fs', '@config.factory']

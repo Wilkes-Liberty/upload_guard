@@ -1,0 +1,13 @@
+<?php
+
+/**
+ * @file
+ * Adds integrity conditions to verified uploads through S3 File System.
+ */
+
+/**
+ * Implements hook_s3fs_upload_params_alter().
+ */
+function upload_guard_s3fs_s3fs_upload_params_alter(array &$params): void {
+  \Drupal::service('upload_guard_storage.remote')->protect($params);
+}

@@ -6,11 +6,28 @@ The optional File Gate integration runs on Drupal 11.4 or later within 11.x.
 
 ## Installation and upgrades
 
-**Existing sites using ClamAV** should explicitly require
-`composer require drupal/clamav:^2.1` before updating Upload Guard. Scanner
-packages are now optional Composer dependencies. Keep the ClamAV module
-enabled for the default policy. Review the lock file before deployment.
-Rebuild caches and verify readiness before reopening upload traffic.
+**Sites using the default ClamAV 2.1 integration** must keep the scanner
+package installed. Earlier versions pulled it in automatically. If the site
+does not already require it directly, add it to the root project before
+updating the lock file. I use these commands from the Composer project root.
+
+    composer require 'drupal/clamav:^2.1' --no-update
+    composer update drupal/upload_guard drupal/clamav --minimal-changes
+    drush updatedb -y
+    drush cache:rebuild
+    drush upload-guard:status
+
+Review the lock diff before deployment. Keep existing compatible pins and
+verify the scanner module is enabled. For a registry-only site, retain the
+selected providers instead. If a previous update removed an enabled module,
+restore its package before bootstrapping Drupal.
+
+If Verified Storage is already enabled, this update extends enforcement to
+Drupal filesystem writes. Test imports, scheduled jobs and deployment writes
+in staging. Check size limits and destination schemes before rollout. Keep
+the previous lock file and configuration for rollback. There is no file
+migration or retroactive scan. Neither optional storage module is enabled
+automatically by updating the package.
 
 Upload Guard can run independently of File Gate and works with either the
 ClamAV integration or the optional Antivirus scanner registry. A missing
@@ -74,7 +91,7 @@ and exit code in deployment checks. Exit 0 means the scanner checks and limits
 passed and the expected validation subscriber is registered exactly once without
 a competing Antivirus file constraint.
 Exit 1 means a check failed. The report includes the effective limits and
-the scanner_checks map, verified_storage and the optional delivery bridge
+the scanner_checks map, verified_storage, s3fs_enabled and the optional delivery bridge
 status. It does not scan a file.
 If validation is unavailable, check for a missing subscriber or an additional
 file constraint from Antivirus. The report leaves existing protections in
@@ -102,11 +119,10 @@ the web root, scans that copy and compares both files before returning.
 Keep temporary storage private, writable and sized for concurrent scans.
 Only an explicit clean verdict is accepted. Applications importing files can
 call the upload_guard.policy service's inspect() method on a local temporary
-file entity and proceed only when it returns NULL. Direct writes, remote
-object storage, generated derivatives and changes after validation need
-separate controls. No scanner detects every threat.
+file entity and proceed only when it returns NULL. For writes, use the
+verified storage service below. No scanner detects every threat.
 
-## Verified local storage
+## Verified storage
 
 Enable `upload_guard_storage` on sites using core's upload handler and file
 repository with local public, private or temporary storage. I tested forms,
@@ -124,15 +140,66 @@ violations from the handler.
 Use a private PHP temporary directory outside the web root on the same
 filesystem as the destination. Only trusted processes should be able to
 modify these directories. Confirm hard link and rename support. Test
-configuration on a staging site before enabling this extension. Remote
-destinations, linked directories, cross-device moves and nested uploads
-are unsupported. Verify other service overrides before enabling it.
+configuration on a staging site before enabling this extension. Linked
+destinations, cross-device local publication and nested uploads are
+unsupported. Verify other service overrides before enabling it.
 
-Core saves file entities after publication. A database failure may still
-require reconciliation. Raw filesystem writes, existing file copies and
-moves, derivatives and custom storage handlers need separate controls.
-Avoid exposing uploads as executable content and retain normal access,
-extension and file type checks.
+### Direct filesystem writes
+
+The optional storage module decorates Drupal's file_system service. It
+checks saveData(), copy(), move() and moveUploadedFile(). Managed
+writeData() calls pass through this same service. I use explicit public,
+private or temporary URIs. Bare destinations must resolve inside local
+storage roots. A move removes its local source only after publication.
+
+For code using file_put_contents() or fwrite(), inject
+\Drupal\upload_guard_storage\VerifiedWriter and pass bytes or an open
+readable stream. For example, in a service with the writer injected I use
+
+    $uri = $this->writer->write($stream, 'private://imports/report.csv');
+
+The caller closes the stream. The writer reads from its current position.
+It checks the size while staging outside the web root. Budget temporary
+space for both the staged input and its scan snapshot. The default
+collision policy renames. Request FileExists::Replace explicitly to replace.
+
+PHP filesystem calls, shell jobs, direct SDK transfers and browser uploads
+to presigned URLs bypass Drupal. Restrict storage permissions accordingly.
+Route untrusted files to a private intake location and publish through the
+writer. Do not place uninspected files in a public directory or bucket.
+Use normal extension, MIME, authorization and executable content controls.
+
+### S3 File System
+
+Install a supported patched drupal/s3fs release (at least 3.12) and an
+AWS SDK that supports PutObject checksums and IfNoneMatch. Check
+[SA-CONTRIB-2026-279](https://www.drupal.org/sa-contrib-2026-279).
+Configure S3 File System before enabling upload_guard_s3fs. I use
+
+    composer require 'drupal/s3fs:^3.12'
+    drush en upload_guard_s3fs -y
+    drush cache:rebuild
+    drush upload-guard:status
+
+The bridge uses the actual S3FS wrapper for s3:// and remapped public://
+and private:// destinations. S3FS keeps its bucket, encryption, access,
+prefix and metadata settings. The bridge adds the SHA-256 digest of the
+inspected snapshot and requests a conditional write for new keys. Require
+a backend that enforces both controls. Test a clean upload, a rejected
+replacement, a collision with an uncached key and checksum readback in
+a separate bucket. The status command reports module activation only.
+
+Copies from configured S3FS objects are staged locally and scanned again.
+Remote moves are refused because removing the source safely requires
+version-aware deletion. Use a separate authorized cleanup workflow.
+Other remote wrappers require an implementation of RemoteStorageInterface
+registered as upload_guard_storage.remote. The S3FS bridge supplies this
+service. Unrecognized remote destinations fail closed.
+
+Core saves file entities separately after publication. Database, metadata
+or connection failures can require reconciliation. Verify object state
+before retrying. Keep credentials and bucket identifiers out of exported
+examples and grant only the storage permissions required for the site.
 
 ## File Gate Upload Guard
 

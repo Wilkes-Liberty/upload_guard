@@ -1,5 +1,5 @@
 name: Upload Guard Verified Storage
-description: Publish inspected bytes for local uploads and managed data writes.
+description: Verify uploads, managed imports and Drupal filesystem writes before publication.
 type: module
 package: Security
 core_version_requirement: ^10.3 || ^11

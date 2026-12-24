@@ -6,11 +6,13 @@ namespace Drupal\Tests\upload_guard\Kernel;
 
 use Drupal\clamav\Scanner;
 use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\Core\File\Exception\InvalidStreamWrapperException;
 use Drupal\Core\File\FileExists;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\file\Validation\FileValidationEvent;
-use Drupal\upload_guard_storage\VerifiedRepository;
+use Drupal\upload_guard_storage\GuardedFileSystem;
 use Drupal\upload_guard_storage\VerifiedUploadHandler;
+use Drupal\upload_guard_storage\VerifiedWriter;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -85,7 +87,7 @@ final class StorageTest extends GuardTestBase {
       Scanner::FILE_IS_UNCHECKED,
     );
     $repo = $this->container->get('file.repository');
-    $this->assertInstanceOf(VerifiedRepository::class, $repo);
+    $this->assertInstanceOf(GuardedFileSystem::class, $this->container->get('file_system'));
     $uri = 'private://sample.txt';
     $first = $repo->writeData('one', $uri);
     $second = $repo->writeData('two', $uri);
@@ -117,7 +119,7 @@ final class StorageTest extends GuardTestBase {
           $repo->writeData('change', $uri, FileExists::Replace);
           $this->fail('Unsafe destination accepted.');
         }
-        catch (FileWriteException) {
+        catch (FileWriteException | InvalidStreamWrapperException) {
           $this->assertSame('original', file_get_contents($original));
           $this->assertTrue(is_link($link));
         }
@@ -126,6 +128,47 @@ final class StorageTest extends GuardTestBase {
     finally {
       unlink($link);
     }
+  }
+
+  /**
+   * Proves that direct writes, streams and transfers require a clean result.
+   */
+  public function testDirectWrites(): void {
+    $this->scanner()->expects($this->exactly(6))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_INFECTED,
+      Scanner::FILE_IS_UNCHECKED,
+    );
+    $fs = $this->container->get('file_system');
+    $source = $fs->saveData('safe', $this->directory . '/direct.txt');
+    $this->assertSame('safe', file_get_contents($source));
+    $copy = $fs->copy($source, 'private://copy.txt');
+    $target = $fs->move($copy, 'private://target.txt');
+    $this->assertFileDoesNotExist($copy);
+    $this->assertSame('safe', file_get_contents($target));
+    $input = fopen($source, 'rb');
+    try {
+      $result = $this->container->get(VerifiedWriter::class)->write($input, 'private://stream.txt');
+      $this->assertTrue(is_resource($input));
+      $this->assertSame('safe', file_get_contents($result));
+    }
+    finally {
+      fclose($input);
+    }
+    foreach (['saveData', 'move'] as $method) {
+      try {
+        $fs->$method($method === 'move' ? $source : 'blocked', $target, FileExists::Replace);
+        $this->fail('Refused content must never replace a file.');
+      }
+      catch (FileWriteException) {
+        $this->assertSame('safe', file_get_contents($source));
+        $this->assertSame('safe', file_get_contents($target));
+      }
+    }
+    $this->assertFalse($fs->moveUploadedFile($this->directory . '/direct.txt', $target));
   }
 
 }

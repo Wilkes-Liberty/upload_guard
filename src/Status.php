@@ -51,6 +51,7 @@ final class Status {
       'scanner_ready' => $scanner,
       'scanner_checks' => $health,
       'verified_storage' => $this->modules->moduleExists('upload_guard_storage'),
+      's3fs_enabled' => $this->modules->moduleExists('upload_guard_s3fs'),
       'validation_ready' => $validation,
       'file_gate_enabled' => $this->modules->moduleExists('file_gate_upload_guard'),
       'maximum_bytes' => $limits['@bytes'],

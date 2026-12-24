@@ -37,8 +37,11 @@ function upload_guard_runtime_requirements(): array {
     $checks[] = t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
   }
   $checks[] = $report['verified_storage']
-    ? t('Verified local storage is enabled.')
+    ? t('Verified storage covers Drupal uploads and filesystem service writes.')
     : t('Verified storage is off. Review imports and writes that bypass validation.');
+  if ($report['s3fs_enabled']) {
+    $checks[] = t('S3 File System protection is enabled. Verify bucket access and conditional writes separately.');
+  }
   $checks[] = t('Upload limit in bytes: @bytes. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits());
   if (isset($report['scanner_checks']['clamav'])) {
     $checks[] = t('Maximum ClamAV signature age in hours: @hours.', $policy->limits());

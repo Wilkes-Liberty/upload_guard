@@ -9,6 +9,7 @@
         {"name": "Wilkes & Liberty, LLC", "homepage": "https://wilkesliberty.com"}
     ],
     "suggest": {
+        "drupal/s3fs": "Enable protected S3 writes with S3 File System ^3.12 and a current AWS SDK.",
         "drupal/clamav": "Enable the default scanner with ClamAV ^2.1.",
         "drupal/antivirus": "Use scanner plugins from Antivirus 2.x through antivirus_core.",
         "drupal/file_gate": "Check private files before releasing grants and downloads."
@@ -17,6 +18,7 @@
         "drupal/core": "^10.3 || ^11"
     },
     "require-dev": {
+        "drupal/s3fs": "^3.12",
         "drupal/antivirus": "2.x-dev",
         "drupal/clamav": "^2.1"
     }

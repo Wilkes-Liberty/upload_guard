@@ -1,0 +1,8 @@
+name: Upload Guard S3 File System
+description: Publish verified snapshots through S3 File System with conditional writes and SHA-256 checksums.
+type: module
+package: Security
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - upload_guard:upload_guard_storage
+  - s3fs:s3fs (>=3.12)
