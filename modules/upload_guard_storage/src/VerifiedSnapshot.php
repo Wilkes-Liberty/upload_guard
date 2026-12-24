@@ -14,6 +14,11 @@ use Drupal\Core\File\FileSystemInterface;
 final class VerifiedSnapshot {
 
   /**
+   * Local destinations that require atomic publication of the scanned bytes.
+   */
+  public const LOCAL_SCHEMES = ['public', 'private', 'temporary', 'translations'];
+
+  /**
    * Private hard link held until publication or cleanup.
    */
   private ?string $path = NULL;
@@ -52,7 +57,7 @@ final class VerifiedSnapshot {
       $remote->publish($this->path, $this->digest, $uri, $replace);
       return;
     }
-    if (!in_array($parts[1], ['public', 'private', 'temporary'], TRUE)) {
+    if (!in_array($parts[1], self::LOCAL_SCHEMES, TRUE)) {
       throw new FileWriteException('No verified storage provider is available.');
     }
     $root = $fs->realpath($parts[1] . '://');

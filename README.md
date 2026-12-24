@@ -155,7 +155,9 @@ unsupported. Verify other service overrides before enabling it.
 The optional storage module decorates Drupal's file_system service. It
 checks saveData(), copy(), move() and moveUploadedFile(). Managed
 writeData() calls pass through this same service. I use explicit public,
-private or temporary URIs. Bare destinations must resolve inside local
+private, temporary or translations URIs. Drupal Locale downloads pass
+through the same scanner. Keep the local translation directory on the
+same filesystem as PHP temporary storage. Bare paths must resolve inside local
 storage roots. A move removes its local source only after publication.
 
 For code using file_put_contents() or fwrite(), inject

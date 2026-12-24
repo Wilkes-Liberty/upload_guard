@@ -245,7 +245,8 @@ final class VerifiedWriter {
       || (!$directory && str_contains($parts[2], '//'))
       || str_starts_with($parts[2], '/')
       || array_intersect(['.', '..'], explode('/', $parts[2]))
-      || (!in_array($parts[1], ['public', 'private', 'temporary'], TRUE) && !$this->remote?->supports($uri))) {
+      || ($parts[1] === 'translations' && !in_array('translations', stream_get_wrappers(), TRUE))
+      || (!in_array($parts[1], VerifiedSnapshot::LOCAL_SCHEMES, TRUE) && !$this->remote?->supports($uri))) {
       throw new FileWriteException('Use a supported storage URI.');
     }
   }

@@ -78,6 +78,32 @@ final class StorageTest extends GuardTestBase {
   }
 
   /**
+   * Locale downloads use the same scan and replacement rules as other files.
+   */
+  public function testTranslations(): void {
+    $this->enableModules(['language', 'locale']);
+    $this->setSetting('locale_translation_path', $this->directory);
+    if (version_compare(\Drupal::VERSION, '11.4', '<')) {
+      $this->config('locale.settings')->set('translation.path', $this->directory)->save();
+    }
+    $this->container->get('stream_wrapper_manager')->register();
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_INFECTED,
+    );
+    $files = $this->container->get('file_system');
+    $uri = 'translations://example.es.po';
+    $this->assertSame($uri, $files->saveData('clean', $uri, FileExists::Replace));
+    try {
+      $files->saveData('blocked', $uri, FileExists::Replace);
+      $this->fail('A rejected translation must not replace the previous file.');
+    }
+    catch (FileWriteException) {
+      $this->assertSame('clean', file_get_contents($uri));
+    }
+  }
+
+  /**
    * Verifies managed writes, collision handling and blocked replacements.
    */
   public function testImport(): void {
