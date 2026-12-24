@@ -38,7 +38,8 @@ final class Status {
         $original += (int) ($callback[0] instanceof FileValidationSubscriber);
       }
     }
-    $scanner = $this->policy->ready();
+    $health = $this->policy->health();
+    $scanner = !array_diff($health, ['ready']);
     // Antivirus can add entity constraints outside the event dispatcher.
     // Report conflicting wiring without disabling either site's protections.
     $constraints = $this->entityTypes->getDefinition('file')->getConstraints();
@@ -48,6 +49,8 @@ final class Status {
     return [
       'ready' => $scanner && $validation,
       'scanner_ready' => $scanner,
+      'scanner_checks' => $health,
+      'verified_storage' => $this->modules->moduleExists('upload_guard_storage'),
       'validation_ready' => $validation,
       'file_gate_enabled' => $this->modules->moduleExists('file_gate_upload_guard'),
       'maximum_bytes' => $limits['@bytes'],

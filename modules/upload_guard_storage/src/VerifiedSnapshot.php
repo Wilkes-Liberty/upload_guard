@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\upload_guard_storage;
+
+use Drupal\Core\File\Exception\FileExistsException;
+use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\Core\File\FileSystemInterface;
+
+/**
+ * Retains one private link to the scanned inode until core accepts the file.
+ */
+final class VerifiedSnapshot {
+
+  /**
+   * Private hard link held until publication or cleanup.
+   */
+  private ?string $path = NULL;
+
+  /**
+   * Digest of the inspected bytes.
+   */
+  private string $digest;
+
+  /**
+   * Keeps the snapshot beyond the scanner's cleanup without copying it.
+   */
+  public function retain(string $snapshot, string $digest): void {
+    $path = $snapshot . '-' . bin2hex(random_bytes(16));
+    if ($this->path !== NULL || !link($snapshot, $path)) {
+      throw new FileWriteException('Cannot retain the verified upload.');
+    }
+    $this->path = $path;
+    $this->digest = $digest;
+  }
+
+  /**
+   * Publishes locally without a copy fallback or a partial public file.
+   */
+  public function publish(FileSystemInterface $fs, string $uri, bool $replace): void {
+    if (!$this->path || !preg_match('~^(public|private|temporary)://(.+)$~D', $uri, $parts)
+      || str_contains($uri, '\\') || str_contains($uri, "\0")
+      || array_intersect(['', '.', '..'], explode('/', $parts[2]))) {
+      throw new FileWriteException('Verified storage requires a local file destination.');
+    }
+    clearstatcache();
+    $root = $fs->realpath($parts[1] . '://');
+    $target = $root . DIRECTORY_SEPARATOR . $parts[2];
+    $directory = dirname($target);
+    // Resolve the parent separately. Never follow an existing destination link.
+    if (!$root || realpath($directory) !== $directory || is_link($target)
+      || $fs->realpath($uri) !== $target || is_link($this->path)
+      || stat($directory)['dev'] !== stat($this->path)['dev']
+      || !hash_equals($this->digest, hash_file('sha256', $this->path))) {
+      throw new FileWriteException('The destination or inspected file cannot be verified.');
+    }
+    if ($replace) {
+      if (!rename($this->path, $target)) {
+        throw new FileWriteException('Unable to publish the verified file.');
+      }
+      $this->path = NULL;
+    }
+    elseif (!@link($this->path, $target)) {
+      if (file_exists($target)) {
+        throw new FileExistsException('The destination already exists.');
+      }
+      throw new FileWriteException('Unable to publish the verified file.');
+    }
+    // Drop the staging name before core applies destination permissions.
+    $this->release();
+  }
+
+  /**
+   * Releases the retained link on success, rejection or exception.
+   */
+  public function release(): void {
+    if ($this->path !== NULL) {
+      unlink($this->path);
+      $this->path = NULL;
+    }
+  }
+
+}

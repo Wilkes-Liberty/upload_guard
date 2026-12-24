@@ -16,17 +16,62 @@ function upload_guard_runtime_requirements(): array {
   $ready = $report['ready'];
   $severity = $ready ? 0 : 2;
   $enum = 'Drupal\Core\Extension\Requirement\RequirementSeverity';
-  $description = $report['validation_ready']
-    ? t('Check the byte limit, daemon connection and signature updates. Enable ClamAV and block unchecked files.')
-    : t('Check for missing or duplicate upload validators and conflicting antivirus file constraints. Verify the active scan path before changing protection.');
+  $messages = [
+    'ready' => t('Ready'),
+    'invalid_byte_limit' => t('Set the maximum upload size between 1 byte and 1 GiB.'),
+    'invalid_selection' => t('Choose at least one scanner and remove duplicate or invalid IDs.'),
+    'missing' => t('Install the scanner and verify its ID.'),
+    'disabled' => t('Enable the scanner.'),
+    'allows_unchecked' => t('Configure ClamAV to block unchecked files.'),
+    'unsupported_transport' => t('Choose a TCP or Unix socket connection.'),
+    'invalid_signature_date' => t('Check the daemon version response and UTC clock.'),
+    'future_signatures' => t('Check the server and daemon clocks.'),
+    'stale_signatures' => t('Update the signature database.'),
+    'unavailable' => t('Check the scanner connection and configuration.'),
+  ];
+  $checks = [];
+  foreach ($report['scanner_checks'] as $id => $code) {
+    $checks[] = t('@id — @message', ['@id' => $id, '@message' => $messages[$code]]);
+  }
+  if (!$report['validation_ready']) {
+    $checks[] = t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
+  }
+  $checks[] = $report['verified_storage']
+    ? t('Verified local storage is enabled.')
+    : t('Verified storage is off. Review imports and writes that bypass validation.');
+  $checks[] = t('Upload limit in bytes: @bytes. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits());
+  if (isset($report['scanner_checks']['clamav'])) {
+    $checks[] = t('Maximum ClamAV signature age in hours: @hours.', $policy->limits());
+  }
   return [
     'upload_guard' => [
       'title' => t('Upload Guard'),
       'value' => $ready ? t('Ready') : t('Protection unavailable'),
       'severity' => enum_exists($enum) ? $enum::from($severity) : $severity,
-      'description' => $ready
-        ? t('Upload limit in bytes: @bytes. Maximum signature age in hours: @hours. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits())
-        : $description,
+      'description' => [
+        '#theme' => 'item_list',
+        '#items' => $checks,
+      ],
     ],
   ];
+}
+
+/**
+ * Implements hook_cron().
+ */
+function upload_guard_cron(): void {
+  $ready = \Drupal::service(Status::class)->report()['ready'];
+  $state = \Drupal::state();
+  $previous = $state->get('upload_guard.ready');
+  // Record transitions only, without file names or daemon details.
+  if ($previous === $ready) {
+    return;
+  }
+  $state->set('upload_guard.ready', $ready);
+  if (!$ready) {
+    \Drupal::logger('upload_guard')->error('Upload Guard readiness failed. Review the status report before accepting uploads.');
+  }
+  elseif ($previous === FALSE) {
+    \Drupal::logger('upload_guard')->notice('Upload Guard readiness checks have recovered.');
+  }
 }

@@ -1,6 +1,6 @@
 {
     "name": "drupal/upload_guard",
-    "description": "Enforce upload size, signature freshness and file integrity with ClamAV.",
+    "description": "Enforce upload size, signature freshness and file integrity with configurable malware scanners.",
     "type": "drupal-module",
     "license": "GPL-2.0-or-later",
     "homepage": "https://www.drupal.org/project/upload_guard",
@@ -9,10 +9,15 @@
         {"name": "Wilkes & Liberty, LLC", "homepage": "https://wilkesliberty.com"}
     ],
     "suggest": {
+        "drupal/clamav": "Enable the default scanner with ClamAV ^2.1.",
+        "drupal/antivirus": "Use scanner plugins from Antivirus 2.x through antivirus_core.",
         "drupal/file_gate": "Check private files before releasing grants and downloads."
     },
     "require": {
-        "drupal/core": "^10.3 || ^11",
+        "drupal/core": "^10.3 || ^11"
+    },
+    "require-dev": {
+        "drupal/antivirus": "2.x-dev",
         "drupal/clamav": "^2.1"
     }
 }

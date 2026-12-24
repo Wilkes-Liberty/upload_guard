@@ -15,7 +15,7 @@ abstract class GuardTestBase extends KernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['system', 'user', 'field', 'file', 'clamav', 'upload_guard'];
+  protected static $modules = ['system', 'user', 'field', 'file', 'upload_guard'];
 
   /**
    * {@inheritdoc}
@@ -25,7 +25,10 @@ abstract class GuardTestBase extends KernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('file');
     $this->installSchema('file', ['file_usage']);
-    $this->installConfig(['field', 'file', 'clamav']);
+    $this->installConfig(['field', 'file']);
+    if ($this->container->get('module_handler')->moduleExists('clamav')) {
+      $this->installConfig(['clamav']);
+    }
     $this->setSetting('upload_guard', ['maximum_bytes' => 32]);
   }
 

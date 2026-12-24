@@ -12,3 +12,10 @@
 function upload_guard_requirements($phase): array {
   return $phase === 'runtime' ? upload_guard_runtime_requirements() : [];
 }
+
+/**
+ * Implements hook_uninstall().
+ */
+function upload_guard_uninstall(): void {
+  \Drupal::state()->delete('upload_guard.ready');
+}

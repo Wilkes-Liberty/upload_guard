@@ -29,7 +29,7 @@ final class DeliveryTest extends GuardTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['entity_test', 'file_gate', 'file_gate_upload_guard'];
+  protected static $modules = ['clamav', 'entity_test', 'file_gate', 'file_gate_upload_guard'];
 
   /**
    * Temporary directory for real file delivery.

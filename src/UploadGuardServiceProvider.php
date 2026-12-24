@@ -18,11 +18,18 @@ final class UploadGuardServiceProvider extends ServiceProviderBase {
    * {@inheritdoc}
    */
   public function alter(ContainerBuilder $container): void {
-    // Replace the subscriber, preserving its tag. Keep the contrib scanner
-    // service so each file is scanned exactly once through the maintained API.
-    $container->getDefinition('clamav.file_validation_subscriber')
+    // Keep one validation path whether or not ClamAV is installed.
+    $id = 'upload_guard.validator';
+    if ($container->hasDefinition('clamav.file_validation_subscriber')) {
+      $id = 'clamav.file_validation_subscriber';
+    }
+    else {
+      $container->register($id)->addTag('event_subscriber');
+    }
+    $container->getDefinition($id)
       ->setClass(UploadValidationSubscriber::class)
       ->setArguments([new Reference('upload_guard.policy')]);
+    $container->setAlias(UploadValidationSubscriber::class, $id);
   }
 
 }

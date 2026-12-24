@@ -15,6 +15,25 @@ use Symfony\Component\Validator\ConstraintViolation;
 final class UploadValidationSubscriber implements EventSubscriberInterface {
 
   /**
+   * Receives verified bytes only during the current upload handler call.
+   */
+  private ?\Closure $receiver = NULL;
+
+  /**
+   * Hands a snapshot to the optional storage integration during validation.
+   */
+  public function duringUpload(string $source, \Closure $receive, \Closure $upload): mixed {
+    $previous = $this->receiver;
+    $this->receiver = static fn(string $uri) => $uri === $source ? $receive : NULL;
+    try {
+      return $upload();
+    }
+    finally {
+      $this->receiver = $previous;
+    }
+  }
+
+  /**
    * Constructs the subscriber.
    */
   public function __construct(private readonly UploadPolicy $policy) {}
@@ -35,7 +54,8 @@ final class UploadValidationSubscriber implements EventSubscriberInterface {
     if (!$event->file->isNew() || count($event->violations)) {
       return;
     }
-    $message = $this->policy->inspect($event->file);
+    $callback = $this->receiver ? ($this->receiver)((string) $event->file->getFileUri()) : NULL;
+    $message = $this->policy->inspect($event->file, $callback);
     if ($message !== NULL) {
       $event->violations->add(new ConstraintViolation(
         $message, $message, [], $event->file, '', NULL,

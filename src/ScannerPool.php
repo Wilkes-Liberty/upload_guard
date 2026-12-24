@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\upload_guard;
+
+use Drupal\antivirus_core\Collection\ScannersListInterface;
+use Drupal\antivirus_core\ScanOutcome;
+use Drupal\clamav\Config;
+use Drupal\clamav\Scanner;
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Site\Settings;
+use Drupal\file\FileInterface;
+
+/**
+ * Resolves the server's required scanners. Every selected engine must pass.
+ */
+final class ScannerPool {
+
+  /**
+   * Constructs the scanner integrations.
+   */
+  public function __construct(
+    private readonly ?Scanner $scanner,
+    private readonly ?Config $config,
+    private readonly ?ScannersListInterface $registry,
+    private readonly TimeInterface $time,
+    private readonly string $settingsKey,
+  ) {}
+
+  /**
+   * Returns safe diagnostic codes without paths, responses or credentials.
+   */
+  public function health(int $hours): array {
+    $ids = Settings::get($this->settingsKey, [])['scanners'] ?? ['clamav'];
+    if (!is_array($ids) || !$ids || !array_is_list($ids)) {
+      return ['configuration' => 'invalid_selection'];
+    }
+    $checks = [];
+    foreach ($ids as $id) {
+      if (!is_string($id) || !preg_match('/^(clamav|antivirus:[a-z0-9_]+)$/D', $id) || isset($checks[$id])) {
+        return ['configuration' => 'invalid_selection'];
+      }
+      try {
+        if ($id === 'clamav') {
+          $checks[$id] = $this->clamavHealth($hours);
+          continue;
+        }
+        $key = substr($id, 10);
+        $entity = $this->registry[$key] ?? NULL;
+        $checks[$id] = match (TRUE) {
+          !$entity => 'missing',
+          !$entity->status() => 'disabled',
+          !$entity->scanner()->isAvailable() => 'unavailable',
+          default => 'ready',
+        };
+      }
+      catch (\Throwable) {
+        $checks[$id] = 'unavailable';
+      }
+    }
+    return $checks;
+  }
+
+  /**
+   * Requires an explicit clean result from one previously checked scanner.
+   */
+  public function clean(string $id, FileInterface $file): bool {
+    if ($id === 'clamav') {
+      return $this->scanner && $this->scanner->scan($file) === Scanner::FILE_IS_CLEAN;
+    }
+    $entity = $this->registry[substr($id, 10)] ?? NULL;
+    return $entity && $entity->status() && $entity->scan($file)->getOutcome() === ScanOutcome::CLEAN;
+  }
+
+  /**
+   * Checks the daemon policy and UTC signature date.
+   */
+  private function clamavHealth(int $hours): string {
+    if (!$this->scanner || !$this->config) {
+      return 'missing';
+    }
+    if (!$this->scanner->isEnabled()) {
+      return 'disabled';
+    }
+    if ($this->scanner->allowUncheckedFiles()) {
+      return 'allows_unchecked';
+    }
+    if (!in_array($this->config->scan_mode(), [Config::MODE_DAEMON, Config::MODE_UNIX_SOCKET], TRUE)) {
+      return 'unsupported_transport';
+    }
+    $version = $this->scanner->version();
+    if (!preg_match('~^ClamAV\s+[^/\s]+/\d+/(.+)$~D', trim($version), $matches)) {
+      return 'invalid_signature_date';
+    }
+    // Run the daemon in UTC: its VERSION response does not contain a zone.
+    $date = \DateTimeImmutable::createFromFormat('!D M j H:i:s Y', $matches[1], new \DateTimeZone('UTC'));
+    $errors = \DateTimeImmutable::getLastErrors();
+    if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
+      return 'invalid_signature_date';
+    }
+    // PHP can silently advance a date to match an inconsistent weekday.
+    // Compare the parsed value with the daemon's space- or zero-padded day.
+    $stamp = preg_replace('/ +/', ' ', $matches[1]);
+    if ($stamp !== $date->format('D M j H:i:s Y') && $stamp !== $date->format('D M d H:i:s Y')) {
+      return 'invalid_signature_date';
+    }
+    $age = $this->time->getCurrentTime() - $date->getTimestamp();
+    return match (TRUE) {
+      $age < -300 => 'future_signatures',
+      $age > $hours * 3600 => 'stale_signatures',
+      default => 'ready',
+    };
+  }
+
+}

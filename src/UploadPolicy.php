@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\upload_guard;
 
-use Drupal\clamav\Config;
-use Drupal\clamav\Scanner;
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Site\Settings;
@@ -14,7 +11,7 @@ use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\file\FileInterface;
 
 /**
- * Adds admission, freshness and byte integrity checks to contrib ClamAV.
+ * Adds admission, freshness and byte integrity checks to local file validation.
  */
 final class UploadPolicy {
 
@@ -24,11 +21,9 @@ final class UploadPolicy {
    * Constructs the upload policy.
    */
   public function __construct(
-    private readonly Scanner $scanner,
-    private readonly Config $config,
+    private readonly ScannerPool $pool,
     private readonly Settings $settings,
     private readonly LockBackendInterface $lock,
-    private readonly TimeInterface $time,
     private readonly FileSystemInterface $fileSystem,
     private readonly string $settingsKey = 'upload_guard',
   ) {}
@@ -56,37 +51,18 @@ final class UploadPolicy {
    * Reports whether the scanner and its signature database satisfy policy.
    */
   public function ready(): bool {
-    try {
-      $daemonModes = [Config::MODE_DAEMON, Config::MODE_UNIX_SOCKET];
-      if (!$this->scanner->isEnabled() || $this->scanner->allowUncheckedFiles() || !in_array($this->config->scan_mode(), $daemonModes, TRUE)) {
-        return FALSE;
-      }
-      $maximum = $this->setting('maximum_bytes');
-      if ($maximum < 1 || $maximum > 1024 * 1024 * 1024) {
-        return FALSE;
-      }
-      $version = $this->scanner->version();
-      if (!preg_match('~^ClamAV\s+[^/\s]+/\d+/(.+)$~D', trim($version), $matches)) {
-        return FALSE;
-      }
-      // Run the daemon in UTC: its VERSION response does not contain a zone.
-      $date = \DateTimeImmutable::createFromFormat('!D M j H:i:s Y', $matches[1], new \DateTimeZone('UTC'));
-      $errors = \DateTimeImmutable::getLastErrors();
-      if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
-        return FALSE;
-      }
-      // PHP can silently advance a date to match an inconsistent weekday.
-      // Compare the parsed value with the daemon's space- or zero-padded day.
-      $stamp = preg_replace('/ +/', ' ', $matches[1]);
-      if ($stamp !== $date->format('D M j H:i:s Y') && $stamp !== $date->format('D M d H:i:s Y')) {
-        return FALSE;
-      }
-      $age = $this->time->getCurrentTime() - $date->getTimestamp();
-      return $age >= -300 && $age <= $this->limits()['@hours'] * 3600;
+    return !array_diff($this->health(), ['ready']);
+  }
+
+  /**
+   * Explains scanner availability and mandatory size settings.
+   */
+  public function health(): array {
+    $limits = $this->limits();
+    if ($limits['@bytes'] < 1 || $limits['@bytes'] > 1024 * 1024 * 1024) {
+      return ['configuration' => 'invalid_byte_limit'];
     }
-    catch (\Throwable) {
-      return FALSE;
-    }
+    return $this->pool->health($limits['@hours']);
   }
 
   /**
@@ -113,7 +89,8 @@ final class UploadPolicy {
     $input = FALSE;
     $output = FALSE;
     try {
-      if (!$this->ready()) {
+      $checks = $this->health();
+      if (array_diff($checks, ['ready'])) {
         return (string) $this->t('File uploads are temporarily unavailable. Try again later.');
       }
       // Core supplies a local PHP upload or temporary:// file before its move
@@ -152,10 +129,12 @@ final class UploadPolicy {
       $copy->setFileUri($quarantine);
       $copy->setFilename('upload.bin');
       $copy->setSize($size);
-      // Call the contrib scanner directly. Scheme exclusions and hook-based
-      // scannability exemptions cannot skip required validation.
-      if ($this->scanner->scan($copy) !== Scanner::FILE_IS_CLEAN) {
-        return (string) $this->t('The file did not pass malware scanning and cannot be uploaded.');
+      // Check the same snapshot between engines. A provider cannot alter the
+      // copy or its metadata for a later provider.
+      foreach (array_keys($checks) as $id) {
+        if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000 || !$this->pool->clean($id, clone $copy) || !hash_equals($digest, hash_file('sha256', $quarantine))) {
+          return (string) $this->t('The file did not pass malware scanning and cannot be uploaded.');
+        }
       }
       // Reopen by path so a replaced source inode cannot inherit the verdict.
       clearstatcache(TRUE, $path);

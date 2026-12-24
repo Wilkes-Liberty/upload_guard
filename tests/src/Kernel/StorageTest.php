@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\upload_guard\Kernel;
+
+use Drupal\clamav\Scanner;
+use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\Core\File\FileExists;
+use Drupal\file\Upload\InputStreamUploadedFile;
+use Drupal\file\Validation\FileValidationEvent;
+use Drupal\upload_guard_storage\VerifiedRepository;
+use Drupal\upload_guard_storage\VerifiedUploadHandler;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Exercises real local storage with Drupal's file services.
+ *
+ * @group upload_guard
+ */
+#[Group('upload_guard')]
+#[RunTestsInSeparateProcesses]
+final class StorageTest extends GuardTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['clamav', 'upload_guard_storage'];
+
+  /**
+   * Temporary private file root.
+   */
+  private string $directory;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function bootEnvironment(): void {
+    parent::bootEnvironment();
+    $this->directory = sys_get_temp_dir() . '/guard-' . bin2hex(random_bytes(12));
+    mkdir($this->directory, 0700);
+    $this->setSetting('file_private_path', $this->directory);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function tearDown(): void {
+    if (isset($this->directory)) {
+      $this->container->get('file_system')->deleteRecursive($this->directory);
+    }
+    parent::tearDown();
+  }
+
+  /**
+   * Exercises the input stream path shared by JSON:API and REST uploads.
+   */
+  public function testStream(): void {
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(Scanner::FILE_IS_CLEAN, Scanner::FILE_IS_INFECTED);
+    $handler = $this->container->get('file.upload_handler');
+    $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
+    $path = $this->directory . '/input';
+    // A later validator changes the original after the clean verdict.
+    $this->container->get('event_dispatcher')->addListener(FileValidationEvent::class, static function () use ($path): void {
+      file_put_contents($path, 'changed');
+    }, -200);
+    foreach (['clean', 'rejected'] as $data) {
+      file_put_contents($path, $data);
+      $input = new InputStreamUploadedFile('sample.txt', 'sample.txt', $path, strlen($data));
+      $result = $handler->handleFileUpload($input, [], 'private://', FileExists::Replace, FALSE);
+      $this->assertSame($data === 'rejected', $result->hasViolations());
+      $this->assertSame('clean', file_get_contents('private://sample.txt'));
+    }
+  }
+
+  /**
+   * Verifies managed writes, collision handling and blocked replacements.
+   */
+  public function testImport(): void {
+    $this->scanner()->expects($this->exactly(4))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_UNCHECKED,
+    );
+    $repo = $this->container->get('file.repository');
+    $this->assertInstanceOf(VerifiedRepository::class, $repo);
+    $uri = 'private://sample.txt';
+    $first = $repo->writeData('one', $uri);
+    $second = $repo->writeData('two', $uri);
+    $this->assertNotSame($uri, $second->getFileUri());
+    $this->assertSame('two', file_get_contents($second->getFileUri()));
+    $this->assertSame($first->id(), $repo->writeData('three', $uri, FileExists::Replace)->id());
+    try {
+      $repo->writeData('reject', $uri, FileExists::Replace);
+      $this->fail('An unchecked replacement must be denied.');
+    }
+    catch (FileWriteException) {
+      $this->assertSame('three', file_get_contents($uri));
+    }
+  }
+
+  /**
+   * Refuses symlinks, traversal and remote writes without changing content.
+   */
+  public function testUnsafeDestination(): void {
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $repo = $this->container->get('file.repository');
+    $original = $this->directory . '/original.txt';
+    file_put_contents($original, 'original');
+    $link = $this->directory . '/link.txt';
+    symlink($original, $link);
+    try {
+      foreach (['private://link.txt', 'private://sub/../original.txt', 'remote://sample.txt'] as $uri) {
+        try {
+          $repo->writeData('change', $uri, FileExists::Replace);
+          $this->fail('Unsafe destination accepted.');
+        }
+        catch (FileWriteException) {
+          $this->assertSame('original', file_get_contents($original));
+          $this->assertTrue(is_link($link));
+        }
+      }
+    }
+    finally {
+      unlink($link);
+    }
+  }
+
+}

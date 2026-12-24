@@ -23,6 +23,11 @@ use Symfony\Component\Validator\ConstraintViolationList;
 final class UploadGuardTest extends GuardTestBase {
 
   /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['clamav'];
+
+  /**
    * Tests listener drift and the exact public status schema.
    */
   public function testStatus(): void {
@@ -32,6 +37,8 @@ final class UploadGuardTest extends GuardTestBase {
     $this->assertSame([
       'ready' => TRUE,
       'scanner_ready' => TRUE,
+      'scanner_checks' => ['clamav' => 'ready'],
+      'verified_storage' => FALSE,
       'validation_ready' => TRUE,
       'file_gate_enabled' => FALSE,
       'maximum_bytes' => 32,
@@ -172,6 +179,20 @@ final class UploadGuardTest extends GuardTestBase {
     $this->assertTrue($policy->ready());
     $this->setSetting('upload_guard', []);
     $this->assertFalse($policy->ready());
+  }
+
+  /**
+   * Verifies that cron records outages and recovery without scanning files.
+   */
+  public function testHealthTransitions(): void {
+    $this->scanner(49 * 3600)->expects($this->never())->method('scan');
+    $state = $this->container->get('state');
+    upload_guard_cron();
+    $this->assertFalse($state->get('upload_guard.ready'));
+    $this->assertSame(['clamav' => 'stale_signatures'], $this->container->get(Status::class)->report()['scanner_checks']);
+    $this->setSetting('upload_guard', ['maximum_bytes' => 32, 'signature_max_age_hours' => 72]);
+    upload_guard_cron();
+    $this->assertTrue($state->get('upload_guard.ready'));
   }
 
 }
