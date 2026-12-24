@@ -97,11 +97,11 @@ final class UploadPolicy {
       // to public/private storage. Never fetch remote objects.
       $uri = (string) $file->getFileUri();
       if ($uri === '' || str_contains($uri, "\0") || (str_contains($uri, '://') && !str_starts_with($uri, 'temporary://'))) {
-        return (string) $this->t('The incoming file is not available for inspection.');
+        return (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.');
       }
       $path = $this->fileSystem->realpath($uri);
       if (!$path || is_link($uri) || !is_file($path)) {
-        return (string) $this->t('The incoming file is not available for inspection.');
+        return (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.');
       }
       $maximum = $this->setting('maximum_bytes');
       $input = fopen($path, 'rb');
@@ -119,7 +119,7 @@ final class UploadPolicy {
       fclose($input);
       $input = FALSE;
       if (!$size || $size > $maximum) {
-        return (string) $this->t('The file is empty or exceeds the upload scanning limit.');
+        return (string) $this->t('Select a nonempty file no larger than @limit bytes. If you need a larger file, contact the site administrator.', ['@limit' => number_format($maximum)]);
       }
       $digest = hash_file('sha256', $quarantine);
       if (!$digest || !chmod($quarantine, 0400)) {
@@ -133,7 +133,7 @@ final class UploadPolicy {
       // copy or its metadata for a later provider.
       foreach (array_keys($checks) as $id) {
         if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000 || !$this->pool->clean($id, clone $copy) || !hash_equals($digest, hash_file('sha256', $quarantine))) {
-          return (string) $this->t('The file did not pass malware scanning and cannot be uploaded.');
+          return (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.');
         }
       }
       // Reopen by path so a replaced source inode cannot inherit the verdict.

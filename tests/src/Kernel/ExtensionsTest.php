@@ -115,7 +115,7 @@ final class ExtensionsTest extends GuardTestBase {
       $item = $queue->claimItem();
       $this->assertIsObject($item);
       $this->assertSame($id, $item->data);
-      $path = $this->directory . '/pending/' . $id;
+      $path = $this->directory . '/pending/upload-guard-' . $id;
       if ($state === 'withheld') {
         chmod($path, 0600);
         file_put_contents($path, 'changed');
@@ -133,6 +133,12 @@ final class ExtensionsTest extends GuardTestBase {
         $this->assertArrayNotHasKey('uri', $result);
       }
     }
+    // Cleanup must leave unrelated files alone, even with a matching ID.
+    $unrelated = $this->directory . '/pending/' . $id;
+    file_put_contents($unrelated, 'unrelated');
+    touch($unrelated, time() - 90000);
+    $service->expire();
+    $this->assertFileExists($unrelated);
     $build = Coverage::create($this->container)->report();
     $this->assertSame(0, $build['#cache']['max-age']);
     $this->assertNotEmpty($build['status']['#rows']);

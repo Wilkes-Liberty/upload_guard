@@ -1,0 +1,23 @@
+---
+label: 'Verifying upload and download protection'
+top_level: true
+---
+{% set destination %}{% trans %}Status report{% endtrans %}{% endset %}
+<p>{% trans %}Open each step as you work. Use the link below the steps to check your setup if you have access.{% endtrans %}</p>
+<details open>
+  <summary>{% trans %}1. Prepare the scanner{% endtrans %}</summary>
+  <p>{% trans %}On a test copy, configure a supported scanner and an explicit byte limit in server settings. Match PHP and scanner limits. Keep the temporary directory outside the web root.{% endtrans %}</p>
+</details>
+<details>
+  <summary>{% trans %}2. Check readiness{% endtrans %}</summary>
+  <p>{% trans %}Run drush upload-guard:status and check the status report below. Enable Upload Guard Reports to see field destinations under Reports. Restrict access to trusted operators.{% endtrans %}</p>
+</details>
+<details>
+  <summary>{% trans %}3. Test storage{% endtrans %}</summary>
+  <p>{% trans %}With Verified Storage enabled, run drush upload-guard:probe private on a test site. Verify that a clean upload succeeds and an unavailable scanner prevents a replacement.{% endtrans %}</p>
+</details>
+<details>
+  <summary>{% trans %}4. Verify delivery{% endtrans %}</summary>
+  <p>{% trans %}Enable Private Downloads only after checking existing private routes. Test anonymous denial, an authorized download and a changed file. Public files and custom delivery routes need separate controls.{% endtrans %}</p>
+</details>
+<p>{{ help_route_link(destination, 'system.status') }}</p>

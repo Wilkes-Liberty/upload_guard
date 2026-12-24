@@ -42,7 +42,7 @@ final class Quarantine {
       throw new \InvalidArgumentException();
     }
     $id = bin2hex(random_bytes(24));
-    $path = $this->directory() . '/' . $id;
+    $path = $this->directory() . '/upload-guard-' . $id;
     $output = fopen($path, 'xb');
     if (!$output) {
       throw new \RuntimeException('Intake storage unavailable.');
@@ -99,7 +99,7 @@ final class Quarantine {
       if (($record['state'] ?? NULL) !== 'pending') {
         return;
       }
-      $path = $this->directory() . '/' . $id;
+      $path = $this->directory() . '/upload-guard-' . $id;
       $decision = ['state' => 'withheld'];
       try {
         $directory = 'private://upload-guard-approved';
@@ -133,7 +133,7 @@ final class Quarantine {
       return;
     }
     foreach (new \DirectoryIterator($this->directory()) as $file) {
-      if (preg_match('/^[a-f0-9]{48}$/D', $file->getFilename()) && !$file->isLink() && $file->isFile() && $file->getMTime() < $this->time->getCurrentTime() - 86400) {
+      if (preg_match('/^upload-guard-[a-f0-9]{48}$/D', $file->getFilename()) && !$file->isLink() && $file->isFile() && $file->getMTime() < $this->time->getCurrentTime() - 86400) {
         unlink($file->getPathname());
       }
     }

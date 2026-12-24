@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\upload_guard_downloads;
 
+use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\upload_guard\DeliverySnapshot;
 use Drupal\upload_guard_storage\VerifiedWriter;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Inspects the file selected by Drupal after download access checks.
  */
 final class PrivateDelivery implements EventSubscriberInterface {
+
+  use StringTranslationTrait;
 
   /**
    * Constructs the private delivery service.
@@ -94,7 +97,13 @@ final class PrivateDelivery implements EventSubscriberInterface {
       return $response;
     }
     catch (\Throwable) {
-      return new Response('', 503, ['Cache-Control' => 'private, no-store']);
+      // A refusal must never inherit the file headers or reveal its path.
+      $message = $this->t('This file could not be verified. Try again later or contact the site administrator.');
+      return new Response($head ? '' : (string) $message, 503, [
+        'Cache-Control' => 'private, no-store',
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'X-Content-Type-Options' => 'nosniff',
+      ]);
     }
   }
 

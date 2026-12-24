@@ -4,6 +4,12 @@ I use Upload Guard to require an explicit clean result from every selected scann
 that pass through Drupal file validation. It supports Drupal 10.3 and 11.
 The optional File Gate integration runs on Drupal 11.4 or later within 11.x.
 
+## Site builder walkthrough
+
+With core Help enabled, open **Help → Verifying upload and download protection**
+(`/admin/help/topic/upload_guard.setup`). The walkthrough explains setup,
+access and verification. The instructions below also work without Help.
+
 ## Installation and upgrades
 
 **Sites using the default ClamAV 2.1 integration** must keep the scanner
