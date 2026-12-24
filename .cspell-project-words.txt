@@ -5,3 +5,5 @@ clamav
 sendfile
 scannability
 rescanning
+fsfileservice
+updatedb

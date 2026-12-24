@@ -11,6 +11,7 @@ use Drupal\Core\File\FileExists;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\file\Validation\FileValidationEvent;
 use Drupal\upload_guard_storage\GuardedFileSystem;
+use Drupal\upload_guard_storage\RemoteStorageInterface;
 use Drupal\upload_guard_storage\VerifiedUploadHandler;
 use Drupal\upload_guard_storage\VerifiedWriter;
 use PHPUnit\Framework\Attributes\Group;
@@ -169,6 +170,49 @@ final class StorageTest extends GuardTestBase {
       }
     }
     $this->assertFalse($fs->moveUploadedFile($this->directory . '/direct.txt', $target));
+  }
+
+  /**
+   * Allows only a complete private object to reach the delivery callback.
+   */
+  public function testPrivateSnapshot(): void {
+    $remote = $this->createMock(RemoteStorageInterface::class);
+    $remote->method('supports')->willReturn(TRUE);
+    $remote->expects($this->never())->method('publish');
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN, Scanner::FILE_IS_UNCHECKED,
+    );
+    $writer = new VerifiedWriter(
+      $this->container->get('file_system'),
+      $this->container->get('upload_guard.policy'),
+      $remote,
+    );
+    $uri = 'private://object.txt';
+    file_put_contents($uri, 'checked');
+    $snapshot = NULL;
+    $writer->inspectPrivate($uri, function (string $path, string $digest) use ($uri, &$snapshot): void {
+      $snapshot = $path;
+      file_put_contents($uri, 'changed');
+      $this->assertSame('checked', file_get_contents($path));
+      $this->assertSame(hash('sha256', 'checked'), $digest);
+    });
+    $this->assertNotNull($snapshot);
+    $this->assertFileDoesNotExist($snapshot);
+    $refusals = 0;
+    $delivered = FALSE;
+    file_put_contents('private://large.txt', str_repeat('x', 33));
+    foreach ([$uri, 'public://object.txt', 'private://large.txt', 'private://../object.txt'] as $path) {
+      try {
+        $writer->inspectPrivate($path, static function () use (&$delivered): void {
+          $delivered = TRUE;
+        });
+      }
+      catch (FileWriteException) {
+        $refusals++;
+      }
+    }
+    $this->assertFalse($delivered);
+    $this->assertSame(4, $refusals);
   }
 
 }

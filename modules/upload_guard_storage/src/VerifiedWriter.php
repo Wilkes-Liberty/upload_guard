@@ -40,12 +40,8 @@ final class VerifiedWriter {
   public function write(mixed $data, string $destination, FileExists|int $fileExists = FileExists::Rename): string {
     $destination = $this->destinationUri($destination);
     $this->checkUri($destination);
-    $maximum = $this->policy->limits()['@bytes'];
     if (is_int($fileExists) && !in_array($fileExists, [0, 1, 2], TRUE)) {
       throw new FileWriteException('Unknown file collision policy.');
-    }
-    if ($maximum < 1 || $maximum > 1073741824) {
-      throw new FileWriteException('File inspection is unavailable.');
     }
     if (is_dir($destination)) {
       throw new FileWriteException('Provide a filename for the destination.');
@@ -54,11 +50,56 @@ final class VerifiedWriter {
     if ($uri === FALSE) {
       throw new FileExistsException('The destination already exists.');
     }
+    $pending = new VerifiedSnapshot();
+    try {
+      $this->inspectData($data, basename($uri), $pending->retain(...));
+      $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
+      $this->fs->chmod($uri);
+      return $uri;
+    }
+    finally {
+      $pending->release();
+    }
+  }
+
+  /**
+   * Reads an authorized private object once and hands off only scanned bytes.
+   *
+   * Callers must complete access checks before invoking this method.
+   */
+  public function inspectPrivate(string $uri, \Closure $onClean): void {
+    $this->checkUri($uri);
+    if (!str_starts_with($uri, 'private://') || !$this->remote?->supports($uri)) {
+      throw new FileWriteException('Expected a supported private object.');
+    }
+    $size = filesize($uri);
+    if (!$size || $size > $this->policy->limits()['@bytes']) {
+      throw new FileWriteException('The object is unavailable or exceeds the limit.');
+    }
+    $input = fopen($uri, 'rb');
+    if (!$input) {
+      throw new FileWriteException('Cannot read the private object.');
+    }
+    try {
+      $this->inspectData($input, basename($uri), $onClean, $size);
+    }
+    finally {
+      fclose($input);
+    }
+  }
+
+  /**
+   * Bounds temporary storage and refuses incomplete streams before scanning.
+   */
+  private function inspectData(mixed $data, string $name, \Closure $onClean, ?int $expected = NULL): void {
+    $maximum = $this->policy->limits()['@bytes'];
+    if ($maximum < 1 || $maximum > 1073741824) {
+      throw new FileWriteException('File inspection is unavailable.');
+    }
     $path = tempnam(sys_get_temp_dir(), 'upload-import-');
     if (!$path) {
       throw new FileWriteException('Cannot stage the import.');
     }
-    $pending = new VerifiedSnapshot();
     try {
       if (str_starts_with($path, DRUPAL_ROOT . DIRECTORY_SEPARATOR)) {
         throw new FileWriteException('An external temporary directory is required.');
@@ -70,7 +111,7 @@ final class VerifiedWriter {
         }
         try {
           $size = stream_copy_to_stream($data, $output, $maximum + 1);
-          if (!$size || $size > $maximum || !feof($data) || !fflush($output)) {
+          if (!$size || $size > $maximum || ($expected !== NULL && $size !== $expected) || !feof($data) || !fflush($output)) {
             throw new FileWriteException('The stream was incomplete or exceeded the limit.');
           }
         }
@@ -81,17 +122,13 @@ final class VerifiedWriter {
       elseif (!is_string($data) || $data === '' || strlen($data) > $maximum || file_put_contents($path, $data) !== strlen($data)) {
         throw new FileWriteException('The data could not be staged within the scan limit.');
       }
-      $file = File::create(['uri' => $path, 'filename' => basename($uri)]);
-      $error = $this->policy->inspect($file, $pending->retain(...));
+      $file = File::create(['uri' => $path, 'filename' => $name]);
+      $error = $this->policy->inspect($file, $onClean);
       if ($error !== NULL) {
         throw new FileWriteException($error);
       }
-      $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
-      $this->fs->chmod($uri);
-      return $uri;
     }
     finally {
-      $pending->release();
       unlink($path);
     }
   }
@@ -167,6 +204,8 @@ final class VerifiedWriter {
     if (!preg_match('~^([a-z][a-z0-9+.-]*)://(.*)$~D', $uri, $parts)
       || str_contains($uri, '\\') || str_contains($uri, "\0")
       || (!$directory && str_ends_with($uri, '/'))
+      || (!$directory && str_contains($parts[2], '//'))
+      || str_starts_with($parts[2], '/')
       || array_intersect(['.', '..'], explode('/', $parts[2]))
       || (!in_array($parts[1], ['public', 'private', 'temporary'], TRUE) && !$this->remote?->supports($uri))) {
       throw new FileWriteException('Use a supported storage URI.');

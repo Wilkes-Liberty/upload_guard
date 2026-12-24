@@ -10,6 +10,7 @@ use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\file\FileInterface;
 use Drupal\upload_guard\UploadPolicy;
+use Drupal\upload_guard_storage\VerifiedWriter;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -34,6 +35,7 @@ final class DeliverySubscriber implements EventSubscriberInterface {
     private readonly FileSystemInterface $fileSystem,
     private readonly KeyValueFactoryInterface $store,
     private readonly LoggerInterface $logger,
+    private readonly ?VerifiedWriter $writer,
   ) {}
 
   /**
@@ -69,18 +71,11 @@ final class DeliverySubscriber implements EventSubscriberInterface {
       if (!$file instanceof FileInterface || !str_starts_with($uri, 'private://')) {
         throw new \UnexpectedValueException();
       }
-      $path = $this->fileSystem->realpath($uri);
-      $directory = $this->fileSystem->realpath('private://');
-      if (!$path || !$directory || !str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) || is_link($uri)) {
-        throw new \UnexpectedValueException();
-      }
       if (!$mint && (!$response instanceof BinaryFileResponse || $response->getFile()->getPathname() !== $uri)) {
         throw new \UnexpectedValueException();
       }
 
-      $local = clone $file;
-      $local->setFileUri($path);
-      $error = $this->policy->inspect($local, function (string $snapshot, string $digest) use ($uuid, $response): void {
+      $onClean = function (string $snapshot, string $digest) use ($uuid, $response): void {
         // Associate a UUID with one immutable version across grant methods.
         $bindings = $this->store->get('file_gate_upload_guard');
         $bindings->setIfNotExists($uuid, $digest);
@@ -90,8 +85,19 @@ final class DeliverySubscriber implements EventSubscriberInterface {
         if ($response instanceof BinaryFileResponse) {
           $response->setFile($this->snapshot($snapshot, $digest));
         }
-      });
-      if ($error === NULL) {
+      };
+      $path = $this->fileSystem->realpath($uri);
+      if (!$path && $this->writer) {
+        $this->writer->inspectPrivate($uri, $onClean);
+        return;
+      }
+      $directory = $this->fileSystem->realpath('private://');
+      if (!$path || !$directory || !str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) || is_link($uri)) {
+        throw new \UnexpectedValueException();
+      }
+      $local = clone $file;
+      $local->setFileUri($path);
+      if ($this->policy->inspect($local, $onClean) === NULL) {
         return;
       }
     }

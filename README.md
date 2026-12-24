@@ -166,7 +166,7 @@ collision policy renames. Request FileExists::Replace explicitly to replace.
 PHP filesystem calls, shell jobs, direct SDK transfers and browser uploads
 to presigned URLs bypass Drupal. Restrict storage permissions accordingly.
 Route untrusted files to a private intake location and publish through the
-writer. Do not place uninspected files in a public directory or bucket.
+writer. Keep files private until the scan succeeds.
 Use normal extension, MIME, authorization and executable content controls.
 
 ### S3 File System
@@ -186,8 +186,8 @@ and private:// destinations. S3FS keeps its bucket, encryption, access,
 prefix and metadata settings. The bridge adds the SHA-256 digest of the
 inspected snapshot and requests a conditional write for new keys. Require
 a backend that enforces both controls. Test a clean upload, a rejected
-replacement, a collision with an uncached key and checksum readback in
-a separate bucket. The status command reports module activation only.
+replacement, a collision with an uncached key and the stored checksum
+in a separate bucket. The status command reports module activation only.
 
 Copies from configured S3FS objects are staged locally and scanned again.
 Remote moves are refused because removing the source safely requires
@@ -204,7 +204,7 @@ examples and grant only the storage permissions required for the site.
 ## File Gate Upload Guard
 
 Install drupal/file_gate separately and enable file_gate_upload_guard to
-protect local private files on File Gate's mint and download routes. This
+protect private files on File Gate's mint and download routes. This
 applies to every gate method on those routes. It does not change public
 file delivery, internal grant APIs or other endpoints.
 
@@ -217,8 +217,12 @@ Use a new file entity for replacement bytes. Review existing grants before
 enabling this module because it cannot reconstruct earlier file versions.
 
 Downloads stream a verified snapshot. Budget additional temporary space
-for the response. Use local private storage without server sendfile
-offloading. Deleting the file removes its binding. Uninstalling the bridge
+for the response. Use local private storage or enable upload_guard_s3fs for
+an S3FS-backed private scheme. I keep the bucket private and disable
+server sendfile offloading. Remote inspection requires a known object
+size and reads the object into a bounded private snapshot. The bridge
+refuses unsupported private storage and never issues a direct object URL.
+Deleting the file removes its binding. Uninstalling the bridge
 removes all bindings. Keep the bridge enabled to retain this protection.
 
 ## Testing
