@@ -17,7 +17,9 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * Exercises delivery, reporting and queue integration with real Drupal files.
@@ -77,8 +79,15 @@ final class ExtensionsTest extends GuardTestBase {
     $uri = 'private://sample.txt';
     file_put_contents($uri, 'original');
     $service = $this->container->get(PrivateDelivery::class);
-    $response = $service->deliver(new BinaryFileResponse($uri), NULL, FALSE);
+    // Resolve the private URL through the inbound path processor and router.
+    $this->container->get('router.builder')->rebuild();
+    $request = Request::create('/system/files/sample.txt');
+    $request->attributes->add($this->container->get('router.no_access_checks')->matchRequest($request));
+    $event = new ResponseEvent($this->container->get('http_kernel'), $request, HttpKernelInterface::MAIN_REQUEST, new BinaryFileResponse($uri));
+    $service->check($event);
+    $response = $event->getResponse();
     $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame('none', $response->headers->get('Accept-Ranges'));
     file_put_contents($uri, 'changed');
     ob_start();
     $response->sendContent();

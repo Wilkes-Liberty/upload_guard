@@ -36,7 +36,12 @@ final class PrivateDelivery implements EventSubscriberInterface {
   public function check(ResponseEvent $event): void {
     $request = $event->getRequest();
     $original = $event->getResponse();
-    if ($request->attributes->get('_route') !== 'system.private_file_download' || $original->getStatusCode() >= 400) {
+    // Core rewrites ordinary private paths to system.files before routing.
+    // Leave other schemes and denied requests under their existing policies.
+    $route = $request->attributes->get('_route');
+    $private = $route === 'system.private_file_download'
+      || ($route === 'system.files' && $request->attributes->get('scheme', 'private') === 'private');
+    if (!$private || $original->getStatusCode() >= 400) {
       return;
     }
     $event->setResponse($this->deliver($original, NULL, $request->isMethod('HEAD')));
