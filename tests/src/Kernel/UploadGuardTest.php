@@ -125,6 +125,43 @@ final class UploadGuardTest extends GuardTestBase {
   }
 
   /**
+   * A second antivirus file constraint must not look like a single scan path.
+   */
+  public function testConflictingValidators(): void {
+    $this->scanner()->expects($this->never())->method('scan');
+    $reader = $this->container->get(Status::class);
+    $type = $this->container->get('entity_type.manager')->getDefinition('file');
+    $type->addConstraint('FileIsClean');
+    $report = $reader->report();
+    $this->assertTrue($report['scanner_ready']);
+    $this->assertFalse($report['validation_ready']);
+    $this->assertFalse($report['ready']);
+  }
+
+  /**
+   * Rejects inconsistent timestamps even when PHP normalizes them to today.
+   */
+  public function testSignatureDates(): void {
+    $now = time();
+    $scanner = $this->createMock(Scanner::class);
+    $scanner->method('isEnabled')->willReturn(TRUE);
+    $scanner->method('allowUncheckedFiles')->willReturn(FALSE);
+    $prefix = 'ClamAV 1.4/123/';
+    $scanner->method('version')->willReturn(
+      $prefix . gmdate('D', $now) . gmdate(' M j H:i:s Y', $now - 86400),
+      $prefix . gmdate('D M j H:i:s Y', $now + 3600),
+      $prefix . gmdate('D M d H:i:s Y', $now),
+      $prefix . gmdate('D M  j H:i:s Y', $now),
+    );
+    $this->container->set('clamav', $scanner);
+    $policy = $this->container->get('upload_guard.policy');
+    $this->assertFalse($policy->ready());
+    $this->assertFalse($policy->ready());
+    $this->assertTrue($policy->ready());
+    $this->assertTrue($policy->ready());
+  }
+
+  /**
    * Blocks old signatures and a missing byte ceiling.
    */
   public function testUnavailable(): void {

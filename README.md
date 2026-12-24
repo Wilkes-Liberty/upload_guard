@@ -36,9 +36,13 @@ The policy cannot interrupt a blocked socket. Each scan slot expires after
 
 With Drush 13, run **drush upload-guard:status**. I use the JSON result
 and exit code in deployment checks. Exit 0 means the daemon and limits
-passed and the expected validation subscriber is registered exactly once.
+passed and the expected validation subscriber is registered exactly once without
+a competing Antivirus file constraint.
 Exit 1 means a check failed. The report includes the effective limits and
 whether the optional delivery bridge is enabled. It does not scan a file.
+If validation is unavailable, check for a missing subscriber or an additional
+file constraint from Antivirus. The report leaves existing protections in
+place. It cannot detect every custom upload handler or direct write.
 
 Trusted integrations can inject Drupal\upload_guard\Status and call report()
 to obtain the same fixed fields. Keep operational data restricted to trusted

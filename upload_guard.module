@@ -12,9 +12,13 @@ use Drupal\upload_guard\Status;
  */
 function upload_guard_runtime_requirements(): array {
   $policy = \Drupal::service('upload_guard.policy');
-  $ready = \Drupal::service(Status::class)->report()['ready'];
+  $report = \Drupal::service(Status::class)->report();
+  $ready = $report['ready'];
   $severity = $ready ? 0 : 2;
   $enum = 'Drupal\Core\Extension\Requirement\RequirementSeverity';
+  $description = $report['validation_ready']
+    ? t('Check the byte limit, daemon connection and signature updates. Enable ClamAV and block unchecked files.')
+    : t('Check for missing or duplicate upload validators and conflicting antivirus file constraints. Verify the active scan path before changing protection.');
   return [
     'upload_guard' => [
       'title' => t('Upload Guard'),
@@ -22,7 +26,7 @@ function upload_guard_runtime_requirements(): array {
       'severity' => enum_exists($enum) ? $enum::from($severity) : $severity,
       'description' => $ready
         ? t('Upload limit in bytes: @bytes. Maximum signature age in hours: @hours. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits())
-        : t('Check the validation subscriber, configured byte limit, daemon connection and signature updates. Enable ClamAV and block unchecked files.'),
+        : $description,
     ],
   ];
 }

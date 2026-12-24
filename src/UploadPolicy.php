@@ -75,6 +75,12 @@ final class UploadPolicy {
       if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
         return FALSE;
       }
+      // PHP can silently advance a date to match an inconsistent weekday.
+      // Compare the parsed value with the daemon's space- or zero-padded day.
+      $stamp = preg_replace('/ +/', ' ', $matches[1]);
+      if ($stamp !== $date->format('D M j H:i:s Y') && $stamp !== $date->format('D M d H:i:s Y')) {
+        return FALSE;
+      }
       $age = $this->time->getCurrentTime() - $date->getTimestamp();
       return $age >= -300 && $age <= $this->limits()['@hours'] * 3600;
     }

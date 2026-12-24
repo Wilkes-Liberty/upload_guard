@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\upload_guard;
 
 use Drupal\clamav\EventSubscriber\FileValidationSubscriber;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\file\Validation\FileValidationEvent;
 use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
@@ -22,6 +23,7 @@ final class Status {
     private readonly UploadPolicy $policy,
     private readonly EventDispatcherInterface $dispatcher,
     private readonly ModuleHandlerInterface $modules,
+    private readonly EntityTypeManagerInterface $entityTypes,
   ) {}
 
   /**
@@ -37,7 +39,11 @@ final class Status {
       }
     }
     $scanner = $this->policy->ready();
-    $validation = $guard === 1 && $original === 0;
+    // Antivirus can add entity constraints outside the event dispatcher.
+    // Report conflicting wiring without disabling either site's protections.
+    $constraints = $this->entityTypes->getDefinition('file')->getConstraints();
+    $additional = array_intersect(['FileIsClean', 'FileIsNotInfected', 'FileIsScanned'], array_keys($constraints));
+    $validation = $guard === 1 && $original === 0 && !$additional;
     $limits = $this->policy->limits();
     return [
       'ready' => $scanner && $validation,

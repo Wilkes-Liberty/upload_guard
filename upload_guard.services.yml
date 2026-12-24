@@ -12,4 +12,4 @@ services:
       - '@file_system'
       - '%upload_guard.settings_key%'
   Drupal\upload_guard\Status:
-    arguments: ['@upload_guard.policy', '@event_dispatcher', '@module_handler']
+    arguments: ['@upload_guard.policy', '@event_dispatcher', '@module_handler', '@entity_type.manager']
