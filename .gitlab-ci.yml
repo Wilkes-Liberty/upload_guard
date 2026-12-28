@@ -66,8 +66,14 @@ phpstan:
       fi
       # The commands target Drush 13. Newer test runners may ship Drush 15.
       if test ! -f "$CI_PROJECT_DIR/vendor/drush/drush/src/Commands/DrushCommands.php"; then
-        curl -fsSL --retry 3 https://codeload.github.com/drush-ops/drush/tar.gz/0218690d082b71e20343549515bbb3944cbc5939 -o "$types/drush.tar.gz"
-        mkdir "$types/drush"
-        tar xzf "$types/drush.tar.gz" --strip-components=1 -C "$types/drush"
-        printf '    - %s/drush/src\n' "$types" >> phpstan.neon
+        scan_library() {
+          dest="$types/$1"
+          mkdir -p "$dest"
+          curl -fsSL --retry 3 "https://codeload.github.com/$1/tar.gz/$2" -o "$dest.tar.gz"
+          tar xzf "$dest.tar.gz" --strip-components=1 -C "$dest"
+          printf '    - %s/src\n' "$dest" >> phpstan.neon
+        }
+        scan_library drush-ops/drush 0218690d082b71e20343549515bbb3944cbc5939
+        scan_library consolidation/annotated-command 9ac9ff187bb9d448b823e05dd1769702ef894bfc
+        scan_library consolidation/robo 2a2327b8dc6c893b76a6fc1cfe51cb785a38b7e2
       fi
