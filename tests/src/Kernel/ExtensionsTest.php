@@ -139,9 +139,42 @@ final class ExtensionsTest extends GuardTestBase {
     touch($unrelated, time() - 90000);
     $service->expire();
     $this->assertFileExists($unrelated);
-    $build = Coverage::create($this->container)->report();
+  }
+
+  /**
+   * Shows bounded limits and historical readiness without scanner traffic.
+   */
+  public function testCoverage(): void {
+    $scanner = $this->scanner();
+    $scanner->expects($this->never())->method('isEnabled');
+    $scanner->expects($this->never())->method('version');
+    $scanner->expects($this->never())->method('scan');
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 4096,
+      'signature_max_age_hours' => 999,
+      'max_concurrent_scans' => 9,
+      'maximum_seconds' => -1,
+      'scanners' => ['clamav', 'antivirus:private_scanner'],
+    ]);
+    $controller = Coverage::create($this->container);
+    $build = $controller->report();
     $this->assertSame(0, $build['#cache']['max-age']);
-    $this->assertNotEmpty($build['status']['#rows']);
+    $rows = [];
+    foreach ($build['status']['#rows'] as [$label, $value]) {
+      $rows[(string) $label] = (string) $value;
+    }
+    $this->assertSame('No result recorded', $rows['Upload readiness at last cron check']);
+    $this->assertSame('4096', $rows['Maximum file size in bytes']);
+    $this->assertSame('168', $rows['Maximum ClamAV signature age in hours']);
+    $this->assertSame('4', $rows['Concurrent scan slots']);
+    $this->assertSame('1', $rows['Scan time limit in seconds']);
+    $this->assertSame('Off', $rows['Audit Chain rejection logging']);
+    $this->assertStringNotContainsString('private_scanner', implode(' ', $rows));
+
+    $this->container->get('state')->set('upload_guard.ready', FALSE);
+    $this->assertSame('Protection unavailable', (string) $controller->report()['status']['#rows'][0][1]);
+    $this->container->get('state')->set('upload_guard.ready', TRUE);
+    $this->assertSame('Ready', (string) $controller->report()['status']['#rows'][0][1]);
   }
 
   /**

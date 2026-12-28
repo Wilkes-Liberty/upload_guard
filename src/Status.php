@@ -30,6 +30,20 @@ final class Status {
    * Reports effective policy and listener wiring without reading files.
    */
   public function report(): array {
+    $coverage = $this->coverage();
+    $health = $this->policy->health();
+    $scanner = !array_diff($health, ['ready']);
+    return [
+      'ready' => $scanner && $coverage['validation_ready'],
+      'scanner_ready' => $scanner,
+      'scanner_checks' => $health,
+    ] + $coverage;
+  }
+
+  /**
+   * Reads effective limits and validator wiring without probing scanners.
+   */
+  public function coverage(): array {
     $guard = 0;
     $original = 0;
     foreach ($this->dispatcher->getListeners(FileValidationEvent::class) as $callback) {
@@ -38,8 +52,6 @@ final class Status {
         $original += (int) ($callback[0] instanceof FileValidationSubscriber);
       }
     }
-    $health = $this->policy->health();
-    $scanner = !array_diff($health, ['ready']);
     // Antivirus can add entity constraints outside the event dispatcher.
     // Report conflicting wiring without disabling either site's protections.
     $constraints = $this->entityTypes->getDefinition('file')->getConstraints();
@@ -47,9 +59,6 @@ final class Status {
     $validation = $guard === 1 && $original === 0 && !$additional;
     $limits = $this->policy->limits();
     return [
-      'ready' => $scanner && $validation,
-      'scanner_ready' => $scanner,
-      'scanner_checks' => $health,
       'verified_storage' => $this->modules->moduleExists('upload_guard_storage'),
       's3fs_enabled' => $this->modules->moduleExists('upload_guard_s3fs'),
       'validation_ready' => $validation,

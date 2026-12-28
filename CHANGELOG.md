@@ -1,5 +1,11 @@
 # Upload Guard changes
 
+## 1.0.0-alpha3
+
+The coverage report now shows the configured signature age, scan time and concurrency limits along with recorded readiness. Opening the report does not contact a scanner.
+
+Rebuild Drupal caches after updating. The update requires no new permissions or configuration. See [issue #7](https://git.drupalcode.org/project/upload_guard/-/work_items/7) for the remaining work.
+
 ## 1.0.0-alpha2
 
 Verify staged uploads, storage and private delivery. Review coverage and quarantine handling. The optional File Gate integration checks scanner policy separately from authorization. Optional audit records report rejected validations and withheld deliveries.

@@ -9,7 +9,7 @@ use Drupal\upload_guard\Status;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Lists effective scanner checks and storage configuration without file data.
+ * Lists effective limits and storage configuration without file data.
  */
 final class Coverage extends ControllerBase {
 
@@ -31,17 +31,22 @@ final class Coverage extends ControllerBase {
    * Builds a read-only report without performing storage writes.
    */
   public function report(): array {
-    $report = $this->reader->report();
+    $report = $this->reader->coverage();
+    $lastCheck = match ($this->state()->get('upload_guard.ready')) {
+      TRUE => $this->t('Ready'),
+      FALSE => $this->t('Protection unavailable'),
+      default => $this->t('No result recorded'),
+    };
     $rows = [
-      [
-        $this->t('Malware scanner'),
-        $report['scanner_ready'] ? $this->t('Ready') : $this->t('Check scanner configuration, connectivity and signature age.'),
-      ],
+      [$this->t('Upload readiness at last cron check'), $lastCheck],
       [
         $this->t('File validation'),
         $report['validation_ready'] ? $this->t('Ready') : $this->t('Check for a missing or duplicate validator.'),
       ],
       [$this->t('Maximum file size in bytes'), (string) $report['maximum_bytes']],
+      [$this->t('Maximum ClamAV signature age in hours'), (string) $report['signature_max_age_hours']],
+      [$this->t('Concurrent scan slots'), (string) $report['max_concurrent_scans']],
+      [$this->t('Scan time limit in seconds'), (string) $report['maximum_seconds']],
     ];
     foreach ([
       'upload_guard_storage' => $this->t('Verified storage'),
@@ -50,10 +55,14 @@ final class Coverage extends ControllerBase {
       'upload_guard_quarantine' => $this->t('Deferred inspection'),
       'upload_guard_downloads' => $this->t('Private downloads'),
       'upload_guard_signed' => $this->t('Signed links'),
+      'upload_guard_audit_chain' => $this->t('Audit Chain rejection logging'),
       'file_gate_upload_guard' => $this->t('File Gate'),
     ] as $module => $label) {
       $rows[] = [$label, $this->moduleHandler()->moduleExists($module) ? $this->t('Enabled') : $this->t('Off')];
     }
+    $build['readiness'] = [
+      '#markup' => $this->t('This page does not contact scanners. For a live check, use Reports → Status report or run drush upload-guard:status.'),
+    ];
     $build['status'] = [
       '#type' => 'table',
       '#header' => [$this->t('Check'), $this->t('Current state')],
