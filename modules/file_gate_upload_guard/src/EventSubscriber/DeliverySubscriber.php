@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\file_gate_upload_guard\EventSubscriber;
 
+use Drupal\audit_chain\AuditChainLoggerInterface;
 use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
@@ -37,6 +38,7 @@ final class DeliverySubscriber implements EventSubscriberInterface {
     private readonly KeyValueFactoryInterface $store,
     private readonly LoggerInterface $logger,
     private readonly ?VerifiedWriter $writer,
+    private readonly ?AuditChainLoggerInterface $audit = NULL,
   ) {}
 
   /**
@@ -57,6 +59,7 @@ final class DeliverySubscriber implements EventSubscriberInterface {
       return;
     }
     $mint = $route === 'file_gate.mint';
+    $file = NULL;
     try {
       if ($mint) {
         // Use the authorized result, never a file ID from the request body.
@@ -105,11 +108,32 @@ final class DeliverySubscriber implements EventSubscriberInterface {
     catch (\Throwable) {
       // Never put a local path, scanner output or grant in a public response.
     }
-    $this->logger->warning('File Gate response withheld by Upload Guard on @route.', ['@route' => $route]);
     $message = (string) $this->t('This file is unavailable for delivery.');
     $denied = $mint ? new JsonResponse(['error' => $message], 503) : new Response($message, 503);
     $denied->headers->set('Cache-Control', 'private, no-store');
     $event->setResponse($denied);
+
+    // Only our veto is new. File Gate owns the grant and its authorization log.
+    // Use the same internal file ID, never request parameters or a filename.
+    $auditFailed = FALSE;
+    if ($this->audit) {
+      try {
+        $metadata = $file instanceof FileInterface ? ['entity_type' => 'file', 'id' => (string) $file->id()] : [];
+        $this->audit->log('upload_guard', $mint ? 'file_gate_mint_withheld' : 'file_gate_download_withheld', $metadata);
+      }
+      catch (\Throwable) {
+        $auditFailed = TRUE;
+      }
+    }
+    try {
+      $this->logger->warning('File Gate response withheld by Upload Guard on @route.', ['@route' => $route]);
+      if ($auditFailed) {
+        $this->logger->error('Audit Chain could not record a withheld File Gate response.');
+      }
+    }
+    catch (\Throwable) {
+      // Logging can share the failed database. Preserve the refusal.
+    }
   }
 
 }

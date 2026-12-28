@@ -49,8 +49,9 @@ final class Quarantine {
     }
     try {
       try {
+        // A completed file copy can leave EOF unset until the next read.
         $size = stream_copy_to_stream($stream, $output, $limit + 1);
-        if (!$size || $size > $limit || ($expected !== NULL && $size !== $expected) || !feof($stream) || !fflush($output) || !chmod($path, 0400)) {
+        if (!$size || $size > $limit || ($expected !== NULL && $size !== $expected) || (fread($stream, 1) !== '' || !feof($stream)) || !fflush($output) || !chmod($path, 0400)) {
           throw new \RuntimeException('Incomplete or oversized submission.');
         }
       }

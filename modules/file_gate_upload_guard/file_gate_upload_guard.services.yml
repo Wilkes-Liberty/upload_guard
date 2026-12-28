@@ -8,6 +8,7 @@ services:
       - '@keyvalue'
       - '@logger.channel.file_gate_upload_guard'
       - '@?Drupal\upload_guard_storage\VerifiedWriter'
+      - '@?upload_guard_audit_chain.delivery'
     tags:
       - { name: event_subscriber }
   logger.channel.file_gate_upload_guard:

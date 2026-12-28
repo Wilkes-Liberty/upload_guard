@@ -1,0 +1,4 @@
+use upload guard mcp:
+  title: 'Use Upload Guard MCP read tools'
+  description: 'Report current scanner readiness and validation coverage. This is not a file verdict or a download grant.'
+  restrict access: true

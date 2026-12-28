@@ -128,6 +128,36 @@ call the upload_guard.policy service's inspect() method on a local temporary
 file entity and proceed only when it returns NULL. For writes, use the
 verified storage service below. No scanner detects every threat.
 
+### Inspect a private data package
+
+Applications can inject `upload_guard.package` and call
+`inspect($file, $validate, $previewDigest)`. Authorize the managed file and
+its owner before each call. Keep intake under a private URI with downloads
+denied. Install the PHP zip extension and configure protected PHP temporary
+storage outside served directories. For private S3FS use the S3FS bridge.
+Ordinary uploads do not invoke the package reader.
+
+I omit the digest for preview. The callback receives a map of relative
+names to local read-only paths and the archive SHA-256. I validate all data
+formats, references and geometry there. Keep only the digest and safe
+summary for confirmation. Never serve or execute entries. Paths expire when
+the callback exits, including cancellation and failure. For confirmation
+I repeat authorization and inspection with the stored digest. The service
+returns the callback result and throws on failure. The caller owns managed
+file retention, duplicate submission control and revision checks.
+
+Use one standard ZIP without encryption or archive comments. Include glTF,
+BIN, PNG and JPEG resources or SHP, SHX, DBF and PRJ with optional CPG. Use simple
+ASCII names with one extension per file. The limits are 32 entries including
+directories, four path components, 100 to 1 compression per file and 32 MiB
+each for the ZIP and total expansion, subject to the smaller policy limit.
+The aggregate deadline uses the configured scan time. Bound wrapper and
+scanner timeouts separately. Allow space for staging and one scan copy.
+Every package and member must receive a fresh clean verdict. The reader
+checks paths, sizes, checksums and common active content signatures.
+These checks do not replace format validation. Run large jobs in a bounded
+queue worker and retain no temporary paths across requests.
+
 ## Verified storage
 
 Enable `upload_guard_storage` on sites using core's upload handler and file
@@ -211,22 +241,36 @@ examples and grant only the storage permissions required for the site.
 
 ## File Gate Upload Guard
 
-Install drupal/file_gate separately and enable file_gate_upload_guard to
-protect private files on File Gate's mint and download routes. This
-applies to every gate method on those routes. It does not change public
-file delivery, internal grant APIs or other endpoints.
+On Drupal 11.4 or later in the 11.x series, configure File Gate for your
+private file fields and enable the bridge on a test site.
 
-I check successful responses after File Gate authorization and before
-release. Failed checks withhold the grant or download with HTTP 503.
-A single-use grant may already have been consumed. File Gate's own audit
-entry can precede a refusal, so review both logs. Each request requires a
-fresh scan. The first approved response binds the file UUID to its digest.
-Use a new file entity for replacement bytes. Review existing grants before
-enabling this module because it cannot reconstruct earlier file versions.
+~~~sh
+composer require 'drupal/file_gate:^1.17.2'
+drush en file_gate_upload_guard -y
+~~~
+
+File Gate decides who can mint or redeem a grant. The bridge checks only
+successful responses on its mint and download routes. A clean scan cannot
+grant access, restore a revoked or expired link, or bypass File Gate's
+keyed audit requirement. The bridge leaves public files, internal grant
+APIs and other endpoints alone.
+
+Each approved request requires a fresh scan. A failed inspection withholds
+the grant or download with HTTP 503 and a private, non-cacheable response.
+A single-use grant may already have been consumed. The first successful
+check binds the file UUID to its digest. Use a new file entity for replacement
+bytes. Review existing grants before enabling the bridge because it cannot
+reconstruct earlier file versions.
+
+File Gate can record authorization before Upload Guard refuses a response.
+To audit those refusals, explicitly enable
+[Upload Guard Audit Chain](modules/upload_guard_audit_chain/README.md).
+Compare the two channels by file ID, operation and time. Multiple requests
+for the same file can overlap. Neither log proves the client received bytes.
 
 Downloads stream a verified snapshot. Budget additional temporary space
 for the response. Use local private storage or enable upload_guard_s3fs for
-an S3FS-backed private scheme. I keep the bucket private and disable
+an S3FS-backed private scheme. Keep the bucket private and disable
 server sendfile offloading. Remote inspection requires a known object
 size and reads the object into a bounded private snapshot. The bridge
 refuses unsupported private storage and never issues a direct object URL.
@@ -250,7 +294,7 @@ drain pending work before removing a queue worker.
 | upload_guard_quarantine | Deferred processing through cron | Isolated intake, queue latency, retries and cleanup |
 | upload_guard_flysystem | Imports from trusted mounts | Source authorization, exact size and collision refusal |
 | upload_guard_s3fs | Verified S3 File System destinations | Private bucket policy, checksums and conditional creation |
-| file_gate_upload_guard | File Gate responses | Grant, redemption and single-use behavior |
+| file_gate_upload_guard | File Gate responses | Revocation, expiry, changed bytes and single-use behavior |
 
 ### Coverage and diagnostics
 
@@ -373,10 +417,28 @@ through the actual form or endpoint before accepting traffic.
 
 ## Testing
 
-Run tests/src with Drupal PHPUnit. With File Gate installed on Drupal 11.4+
-also run tests/integration/DeliveryTest.php. The tests use controlled scanner
-results, real Drupal validation events and File Gate controllers.
+Run tests/src with Drupal PHPUnit. On Drupal 11.4+ with File Gate 1.17.2
+and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With Audit
+Chain 1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
+modules/upload_guard_audit_chain/tests/src. These tests use controlled
+scanner results, real Drupal validation events and File Gate controllers.
 
 Maintained by [Jeremy Michael Cerda](https://www.drupal.org/u/jmcerda)
 with [Wilkes & Liberty](https://wilkesliberty.com).
 [Issue queue](https://git.drupalcode.org/project/upload_guard/-/work_items).
+
+## Optional audit and connector features
+
+The base module works without a connector, MCP Sentinel or Audit Chain.
+Both features below are off by default. Leave them disabled on sites that
+have no approval for the corresponding integration.
+
+- Use [Audit Chain](modules/upload_guard_audit_chain/README.md) to record rejected
+  new file validations and withheld File Gate responses. This operates
+  within Drupal and works without MCP.
+- Use the [read-only MCP tool](modules/upload_guard_mcp/README.md) to check scanner and storage readiness.
+  Enable this only on approved sites with MCP Sentinel governance, a
+  verified identity, explicit read permissions and a connector mapping.
+
+Neither feature grants roles automatically. Review the requirements and
+privacy settings for each feature separately before enabling it.
