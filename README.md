@@ -379,4 +379,4 @@ results, real Drupal validation events and File Gate controllers.
 
 Maintained by [Jeremy Michael Cerda](https://www.drupal.org/u/jmcerda)
 with [Wilkes & Liberty](https://wilkesliberty.com).
-[Issue queue](https://www.drupal.org/project/issues/upload_guard).
+[Issue queue](https://git.drupalcode.org/project/upload_guard/-/work_items).
