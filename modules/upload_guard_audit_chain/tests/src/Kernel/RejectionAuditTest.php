@@ -9,6 +9,7 @@ use Drupal\file\Entity\File;
 use Drupal\file\Validation\FileValidationEvent;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\upload_guard_audit_chain\EventSubscriber\RejectionAudit;
+use Drupal\upload_guard_reports\Coverage;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -28,7 +29,7 @@ final class RejectionAuditTest extends KernelTestBase {
    */
   protected static $modules = [
     'system', 'user', 'field', 'file', 'key', 'encrypt',
-    'audit_chain', 'upload_guard', 'upload_guard_audit_chain',
+    'audit_chain', 'upload_guard', 'upload_guard_audit_chain', 'upload_guard_reports',
   ];
 
   /**
@@ -56,6 +57,19 @@ final class RejectionAuditTest extends KernelTestBase {
   private function records(): array {
     return $this->container->get('database')->select('audit_chain_log', 'a')
       ->fields('a')->execute()->fetchAll();
+  }
+
+  /**
+   * The coverage page identifies the bridge without appending an entry.
+   */
+  public function testCoverage(): void {
+    $report = Coverage::create($this->container)->report();
+    $rows = [];
+    foreach ($report['status']['#rows'] as [$label, $value]) {
+      $rows[(string) $label] = (string) $value;
+    }
+    self::assertSame('Enabled', $rows['Audit Chain rejection logging']);
+    self::assertSame([], $this->records());
   }
 
   /**

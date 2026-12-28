@@ -1,6 +1,6 @@
 # Upload Guard Audit Chain
 
-On Drupal 11.4 or later in the 11.x series, install Audit Chain and enable
+On Drupal 11.4 or later in the 11.x series, install [Audit Chain](https://www.drupal.org/project/audit_chain) and enable
 the integration only on sites approved to record the events below.
 
 ~~~sh
@@ -25,22 +25,22 @@ validation can produce another entry.
 ## Withheld File Gate responses
 
 Sites that also enable [File Gate Upload Guard](../../README.md#file-gate-upload-guard)
-record a separate refusal when File Gate authorizes a response that Upload
-Guard then withholds. Enabling Audit Chain alone does not turn this on.
+record a separate refusal when [File Gate](https://www.drupal.org/project/file_gate) authorizes a response that Upload
+Guard then withholds. Enabling [Audit Chain](https://www.drupal.org/project/audit_chain) alone does not turn this on.
 The channel is `upload_guard`. Look for `file_gate_mint_withheld` or
 `file_gate_download_withheld`. When the bridge resolves a file, it sends
 only the entity type `file` and internal numeric file ID. These correspond
-to the upstream File Gate authorization record. An unresolvable response
-leaves both fields empty. File Gate retains its own audit policy and fields.
+to the upstream [File Gate](https://www.drupal.org/project/file_gate) authorization record. An unresolvable response
+leaves both fields empty. [File Gate](https://www.drupal.org/project/file_gate) retains its own audit policy and fields.
 
 The bridge adds no entry for a successful scan or an upstream refusal.
 It grants no access and cannot restore a consumed grant. Neither this
-integration nor File Gate's authorization log confirms receipt of bytes.
+integration nor [File Gate](https://www.drupal.org/project/file_gate)'s authorization log confirms receipt of bytes.
 
 ## Privacy and failure handling
 
 Upload Guard sends no filenames, paths, file contents, digests, grant
-parameters, scanner output or violation text. Audit Chain adds its own
+parameters, scanner output or violation text. [Audit Chain](https://www.drupal.org/project/audit_chain) adds its own
 time, account and request fields, including IP address and user agent
 when available. Review access, retention, signing keys, encryption and
 forwarding settings before enabling the module. The integration adds
@@ -50,10 +50,10 @@ If the audit append fails, the original rejection stands. The module attempts
 to log a generic error on `upload_guard_audit_chain` for validation or
 `file_gate_upload_guard` for delivery.
 There is no retry queue. A surrounding database rollback can also remove an
-entry. The integration uses the site's ordinary Audit Chain signing policy.
+entry. The integration uses the site's ordinary [Audit Chain](https://www.drupal.org/project/audit_chain) signing policy.
 
 On a disposable site, check a clean file and a scanner outage. Confirm only
 refusals add entries on this channel, then verify the chain. Uninstall
-`upload_guard_audit_chain` to stop recording new entries. Leave Audit Chain
+`upload_guard_audit_chain` to stop recording new entries. Leave [Audit Chain](https://www.drupal.org/project/audit_chain)
 installed to keep its existing evidence. Removing the audit integration
 leaves the delivery bridge and its file bindings in place.

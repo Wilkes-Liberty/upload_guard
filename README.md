@@ -2,7 +2,7 @@
 
 I use Upload Guard to require an explicit clean result from every selected scanner for new files
 that pass through Drupal file validation. It supports Drupal 10.3 and 11.
-The optional File Gate integration runs on Drupal 11.4 or later within 11.x.
+The optional [File Gate](https://www.drupal.org/project/file_gate) integration runs on Drupal 11.4 or later within 11.x.
 
 ## Site builder walkthrough
 
@@ -35,7 +35,7 @@ the previous lock file and configuration for rollback. There is no file
 migration or retroactive scan. Neither optional storage module is enabled
 automatically by updating the package.
 
-Upload Guard can run independently of File Gate and works with either the
+Upload Guard can run independently of [File Gate](https://www.drupal.org/project/file_gate) and works with either the
 ClamAV integration or the optional Antivirus scanner registry. A missing
 provider blocks protected uploads. No scanner is selected automatically
 when a required one fails.
@@ -241,7 +241,7 @@ examples and grant only the storage permissions required for the site.
 
 ## File Gate Upload Guard
 
-On Drupal 11.4 or later in the 11.x series, configure File Gate for your
+On Drupal 11.4 or later in the 11.x series, configure [File Gate](https://www.drupal.org/project/file_gate) for your
 private file fields and enable the bridge on a test site.
 
 ~~~sh
@@ -249,9 +249,9 @@ composer require 'drupal/file_gate:^1.17.2'
 drush en file_gate_upload_guard -y
 ~~~
 
-File Gate decides who can mint or redeem a grant. The bridge checks only
+[File Gate](https://www.drupal.org/project/file_gate) decides who can mint or redeem a grant. The bridge checks only
 successful responses on its mint and download routes. A clean scan cannot
-grant access, restore a revoked or expired link, or bypass File Gate's
+grant access, restore a revoked or expired link, or bypass [File Gate](https://www.drupal.org/project/file_gate)'s
 keyed audit requirement. The bridge leaves public files, internal grant
 APIs and other endpoints alone.
 
@@ -262,9 +262,9 @@ check binds the file UUID to its digest. Use a new file entity for replacement
 bytes. Review existing grants before enabling the bridge because it cannot
 reconstruct earlier file versions.
 
-File Gate can record authorization before Upload Guard refuses a response.
+[File Gate](https://www.drupal.org/project/file_gate) can record authorization before Upload Guard refuses a response.
 To audit those refusals, explicitly enable
-[Upload Guard Audit Chain](modules/upload_guard_audit_chain/README.md).
+[Upload Guard [Audit Chain](https://www.drupal.org/project/audit_chain)](modules/upload_guard_audit_chain/README.md).
 Compare the two channels by file ID, operation and time. Multiple requests
 for the same file can overlap. Neither log proves the client received bytes.
 
@@ -287,21 +287,27 @@ drain pending work before removing a queue worker.
 
 | Module | When I use it | What I verify |
 | --- | --- | --- |
-| upload_guard_reports | Reports → Upload Guard coverage | Scanner health, validator conflicts, field destinations |
+| upload_guard_reports | Reports → Upload Guard coverage | Scan limits, validator conflicts, field destinations |
 | upload_guard_storage | Core uploads and Drupal writes | Same-device publication and a storage probe |
 | upload_guard_downloads | Core private downloads | Access denial, successful delivery and scanner outage |
 | upload_guard_signed | Account-specific private links | Expiry, changed content and revoked access |
 | upload_guard_quarantine | Deferred processing through cron | Isolated intake, queue latency, retries and cleanup |
 | upload_guard_flysystem | Imports from trusted mounts | Source authorization, exact size and collision refusal |
 | upload_guard_s3fs | Verified S3 File System destinations | Private bucket policy, checksums and conditional creation |
-| file_gate_upload_guard | File Gate responses | Revocation, expiry, changed bytes and single-use behavior |
+| file_gate_upload_guard | [File Gate](https://www.drupal.org/project/file_gate) responses | Revocation, expiry, changed bytes and single-use behavior |
 
 ### Coverage and diagnostics
 
 Give **View Upload Guard coverage** only to trusted operators. The report
-at /admin/reports/upload-guard reads configuration and scanner status.
-It lists field definitions without inspecting user content. It cannot prove
-coverage of custom code, direct object writes or download URLs.
+at /admin/reports/upload-guard shows the effective file size limit, ClamAV
+signature age limit, concurrent scan slots and scan time limit. It lists
+field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain) rejection
+logger is enabled. Verify that events reach their destination separately.
+
+The page reads the last readiness result recorded by cron. Until cron runs
+it may have no result. It does not contact scanners or inspect user files.
+Check Reports → Status report for live scanner health. Test custom writes
+and direct download URLs separately.
 
 Run the read-only status command first. With Verified Storage enabled,
 the second command writes and removes one small random text file.
@@ -417,28 +423,28 @@ through the actual form or endpoint before accepting traffic.
 
 ## Testing
 
-Run tests/src with Drupal PHPUnit. On Drupal 11.4+ with File Gate 1.17.2
+Run tests/src with Drupal PHPUnit. On Drupal 11.4+ with [File Gate](https://www.drupal.org/project/file_gate) 1.17.2
 and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With Audit
 Chain 1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
 modules/upload_guard_audit_chain/tests/src. These tests use controlled
-scanner results, real Drupal validation events and File Gate controllers.
+scanner results, real Drupal validation events and [File Gate](https://www.drupal.org/project/file_gate) controllers.
 
 Maintained by [Jeremy Michael Cerda](https://www.drupal.org/u/jmcerda)
 with [Wilkes & Liberty](https://wilkesliberty.com).
 [Issue queue](https://git.drupalcode.org/project/upload_guard/-/work_items).
 
-## Optional audit and connector features
+## Optional audit logging and governed reads
 
-The base module works without a connector, MCP Sentinel or Audit Chain.
+The base module works without the [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector), [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel) or [Audit Chain](https://www.drupal.org/project/audit_chain).
 Both features below are off by default. Leave them disabled on sites that
 have no approval for the corresponding integration.
 
 - Use [Audit Chain](modules/upload_guard_audit_chain/README.md) to record rejected
-  new file validations and withheld File Gate responses. This operates
+  new file validations and withheld [File Gate](https://www.drupal.org/project/file_gate) responses. This operates
   within Drupal and works without MCP.
 - Use the [read-only MCP tool](modules/upload_guard_mcp/README.md) to check scanner and storage readiness.
-  Enable this only on approved sites with MCP Sentinel governance, a
-  verified identity, explicit read permissions and a connector mapping.
+  Enable this only on approved sites with [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel) governance, a
+  verified identity, explicit read permissions and a site-specific tool mapping.
 
 Neither feature grants roles automatically. Review the requirements and
 privacy settings for each feature separately before enabling it.
