@@ -12,6 +12,7 @@ use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\upload_guard_reports\Coverage;
+use Drupal\upload_guard_storage\VerifiedUploadHandler;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -104,12 +105,15 @@ final class FieldIngressTest extends GuardTestBase {
     $this->assertCount(1, $validator->validate($blocked, []));
 
     $handler = $this->container->get('file.upload_handler');
+    $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
+    // Drupal 10 needs the legacy flag to return violations instead of throwing.
+    $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     $path = $this->directory . '/private/input';
     file_put_contents($path, 'clean');
-    $ok = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 5), [], 'private://', FileExists::Replace, FALSE);
+    $ok = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 5), [], 'private://', FileExists::Replace, ...$legacy);
     $this->assertFalse($ok->hasViolations());
     file_put_contents($path, 'virus');
-    $denied = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 5), [], 'private://', FileExists::Replace, FALSE);
+    $denied = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 5), [], 'private://', FileExists::Replace, ...$legacy);
     $this->assertTrue($denied->hasViolations());
     $this->assertSame('clean', file_get_contents('private://api.txt'));
 

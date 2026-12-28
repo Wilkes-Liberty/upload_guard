@@ -1,0 +1,23 @@
+antivirus_core.antivirus.*:
+  type: config_entity
+  label: 'Antivirus scanner'
+  mapping:
+    id:
+      type: string
+      label: 'ID'
+    label:
+      type: label
+      label: 'Label'
+    description:
+      type: string
+      label: 'Description'
+    plugin:
+      type: string
+      label: 'Plugin'
+    configuration:
+      type: mapping
+      label: 'Plugin configuration'
+      mapping:
+        socket:
+          type: string
+          label: 'Unix socket'

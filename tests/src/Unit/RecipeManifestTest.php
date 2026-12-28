@@ -22,13 +22,11 @@ final class RecipeManifestTest extends UnitTestCase {
   public function testRecipesRemainIndependent(): void {
     $root = dirname(__DIR__, 3);
     $recipes = [];
-    foreach (scandir($root . '/recipes') as $name) {
-      if ($name === '.' || $name === '..') {
-        continue;
-      }
-      $file = $root . '/recipes/' . $name . '/recipe.yml';
+    // Drupal scaffolding can add a README.txt alongside recipe directories.
+    foreach (glob($root . '/recipes/*', GLOB_ONLYDIR) as $directory) {
+      $file = $directory . '/recipe.yml';
       $this->assertFileExists($file);
-      $recipes[$name] = Yaml::parseFile($file);
+      $recipes[basename($directory)] = Yaml::parseFile($file);
     }
     $base = ['upload_guard', 'upload_guard_reports'];
     $expected = [

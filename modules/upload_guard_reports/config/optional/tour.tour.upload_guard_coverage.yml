@@ -6,7 +6,6 @@ dependencies:
     - upload_guard_reports
 id: upload_guard_coverage
 label: 'Upload Guard coverage'
-module: upload_guard_reports
 routes:
   -
     route_name: upload_guard_reports.coverage
@@ -17,7 +16,7 @@ tips:
     label: 'Recorded readiness'
     weight: 1
     position: auto
-    selector: ''
+    selector: null
     body: '<p>This report shows the last cron result and the effective scan limits. Opening the page does not contact scanners or open files.</p>'
   coverage_limits:
     id: coverage_limits
@@ -25,7 +24,7 @@ tips:
     label: 'Scan limits'
     weight: 2
     position: auto
-    selector: ''
+    selector: null
     body: '<p>Set a maximum file size from 1 byte to 1 GiB. A missing or invalid size limit blocks new uploads. Upload Guard adjusts the ClamAV signature age, concurrent scan count and scan time limits to fit their allowed ranges.</p>'
   coverage_gaps:
     id: coverage_gaps
@@ -33,5 +32,5 @@ tips:
     label: 'Uncovered writes'
     weight: 3
     position: auto
-    selector: ''
+    selector: null
     body: '<p>PHP filesystem calls, shell jobs, storage SDKs, presigned uploads and custom download controllers bypass this module. Review those paths separately.</p>'

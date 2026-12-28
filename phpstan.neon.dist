@@ -17,3 +17,7 @@ parameters:
       message: '#LegacyRequirementsHook#'
       path: upload_guard.install
       reportUnmatched: false
+    -
+      identifier: class.notFound
+      path: tests/src/Functional/WebformUploadTest.php
+      reportUnmatched: false

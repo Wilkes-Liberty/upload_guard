@@ -2,6 +2,12 @@
 
 ## 1.0.0-beta1
 
+When the [ClamAV](https://www.drupal.org/project/clamav) daemon disables
+its `VERSION` command, Upload Guard can read signature dates from a local
+database directory. See the
+[ClamAV settings](README.md#default-clamav-policy). If another worker
+holds the quarantine lock, the queue retries the item later.
+
 The coverage report lists writes this module does not intercept and
 flags failures from the last cron check without contacting scanners.
 The optional [Tour](https://www.drupal.org/project/tour) explains scan
@@ -10,13 +16,19 @@ validation and reporting. Configure a scanner and byte limit before
 applying it.
 
 Tests cover unavailable scanners, busy scan slots, verdicts tied to file
-contents, public storage, Flysystem collisions, interrupted quarantine
-jobs and recipe manifests. They also distinguish [File Gate](https://www.drupal.org/project/file_gate)
+contents, public storage and Flysystem collisions. They also distinguish
+[File Gate](https://www.drupal.org/project/file_gate)
 access denials from scan failures.
 
-Before a stable release, verify live ClamAV daemons, S3 access policies,
+The new tests can exercise a local ClamAV daemon, the
+[Antivirus](https://www.drupal.org/project/antivirus) adapter,
+[Webform](https://www.drupal.org/project/webform) submissions and the
+coverage tour in Claro. They also check recipe installation and recovery
+after an interrupted quarantine job.
+
+Before a stable release, verify your scanners, S3 access policies,
 [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector)
-sessions, Webform submissions, keyboard access and Drupal.org packaging. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+sessions, delivery through your CDN, keyboard access and Drupal.org packaging. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
 
 Rebuild Drupal caches after updating. No new permissions are granted.
 

@@ -56,6 +56,14 @@ when a required one fails.
    ];
    ~~~
 
+   If the daemon disables the `VERSION` command, you can enable it with
+   `EnableVersionCommand true` in `clamd.conf`. To keep it disabled, set
+   `$settings['upload_guard']['clamav_database_directory']` to the
+   directory containing the daemon's signature databases. Drupal needs
+   read access. Upload Guard checks the daily database first, then the
+   main database. It skips symbolic links and blocks protected uploads
+   if it cannot establish signature freshness.
+
 4. Set daemon and socket timeouts below the application deadline. Match
    PHP upload and daemon stream, file and scan limits to the policy. Enable
    alerts for exceeded limits and encrypted archives. Bound archive depth,
@@ -75,9 +83,10 @@ The policy cannot interrupt a blocked socket. Each scan slot expires after
 The optional [Antivirus](https://www.drupal.org/project/antivirus) 2.x
 integration is experimental. Kernel tests exercise its registry API at
 a0ed775 with controlled scanner results, including disabled, unavailable,
-unknown, unchecked and infected outcomes. Those doubles are not a live
-provider qualification. Evaluate the provider, its data handling and its
-timeouts before sending files to it. Enable antivirus_core and configure
+unknown, unchecked and infected outcomes. With a local `clamd` Unix socket,
+a test plugin also scans a clean file and the EICAR test string through
+the registry. Check how your chosen provider handles files and timeouts
+before sending it any data. Enable `antivirus_core` and configure
 the scanner entities and their provider modules. Leave the main Antivirus
 validation module off to avoid competing validators.
 
@@ -382,7 +391,8 @@ $id = $quarantine->submit($stream, $expectedBytes);
 $decision = $quarantine->status($id);
 ~~~
 
-Run cron or drush queue:run upload_guard_quarantine. Pending files cannot
+Run cron or `drush queue:run upload_guard_quarantine`. If another worker
+holds the lock, the queue delays the item for a later attempt. Pending files cannot
 be downloaded through the module. Only approved results include a private
 URI. The application must enforce ownership, validate the format, register
 approved files if needed and manage their retention. Withheld results
@@ -460,6 +470,16 @@ and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With [Audit Chain](
 1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
 modules/upload_guard_audit_chain/tests/src. These tests use controlled
 scanner results, real Drupal validation events and [File Gate](https://www.drupal.org/project/file_gate) controllers.
+
+With a local `clamd` Unix socket, kernel and functional tests scan a clean
+file and the EICAR test string through HTML forms, Media, JSON:API,
+[Webform](https://www.drupal.org/project/webform) and the
+[Antivirus](https://www.drupal.org/project/antivirus) 2.x adapter.
+Check skipped tests for missing dependencies, including the daemon,
+Webform, [Tour](https://www.drupal.org/project/tour) and a separate
+filesystem. Run the Playwright tests in `tests/playwright` against an
+installed site to check keyboard navigation, the 320px layout and the
+coverage tour in Claro.
 
 ## Optional audit logging and governed reads
 
