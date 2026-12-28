@@ -121,6 +121,49 @@ final class Coverage extends ControllerBase {
         ],
       ],
     ];
+    $audit = $this->moduleHandler()->moduleExists('upload_guard_audit_chain');
+    $events = [
+      [
+        $this->t('Rejected file validation'),
+        'validation_rejected',
+        $audit ? $this->t('Recorded') : $this->t('Off'),
+      ],
+      [
+        $this->t('Withheld File Gate mint or download'),
+        'file_gate_mint_withheld, file_gate_download_withheld',
+        $audit && $this->moduleHandler()->moduleExists('file_gate_upload_guard') ? $this->t('Recorded') : $this->t('Off'),
+      ],
+      [
+        $this->t('Private package inspection'),
+        'package_accepted, package_refused',
+        $audit ? $this->t('Recorded') : $this->t('Off'),
+      ],
+      [
+        $this->t('Verified storage refusal'),
+        'storage_refused',
+        $audit && $this->moduleHandler()->moduleExists('upload_guard_storage') ? $this->t('Recorded') : $this->t('Off'),
+      ],
+      [
+        $this->t('Quarantine decision'),
+        'quarantine_approved, quarantine_withheld',
+        $audit && $this->moduleHandler()->moduleExists('upload_guard_quarantine') ? $this->t('Recorded') : $this->t('Off'),
+      ],
+    ];
+    $build['audit'] = [
+      '#type' => 'table',
+      '#caption' => $this->t('Audit Chain records'),
+      '#attributes' => [
+        'id' => 'upload-guard-coverage-audit',
+        'class' => ['upload-guard-coverage-audit'],
+      ],
+      '#header' => [
+        $this->t('Event'),
+        $this->t('Operation'),
+        $this->t('Status'),
+      ],
+      '#rows' => $events,
+      '#prefix' => '<p>' . $this->t('When recording is on, each listed event adds one entry on the upload_guard channel. Entries include the verdict, policy, storage scheme and size bucket. They never include filenames, paths, digests or scanner output. A logging failure leaves the original security decision in place.') . '</p>',
+    ];
     $fields = [];
     foreach ($this->entityTypeManager()->getStorage('field_config')->loadMultiple() as $field) {
       if (in_array($field->getType(), ['file', 'image'], TRUE)) {

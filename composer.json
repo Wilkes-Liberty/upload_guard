@@ -14,7 +14,7 @@
         "drupal/clamav": "Enable the default scanner with ClamAV ^2.1.",
         "drupal/antivirus": "Use scanner plugins from Antivirus 2.x through antivirus_core.",
         "drupal/file_gate": "Check private files before releasing grants and downloads with File Gate ^1.17.2.",
-        "drupal/audit_chain": "Record upload and File Gate refusals with Audit Chain ^1.14.2 and upload_guard_audit_chain."
+        "drupal/audit_chain": "Record upload, package, storage, quarantine and File Gate refusals with Audit Chain ^1.14.2 and upload_guard_audit_chain."
     },
     "require": {
         "drupal/core": "^10.3 || ^11"

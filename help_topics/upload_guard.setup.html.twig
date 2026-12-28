@@ -20,4 +20,8 @@ top_level: true
   <summary>{% trans %}4. Verify delivery{% endtrans %}</summary>
   <p>{% trans %}Enable Private Downloads only after checking existing private routes. Test anonymous denial, an authorized download and a changed file. Public files and custom delivery routes need separate controls.{% endtrans %}</p>
 </details>
+<details>
+  <summary>{% trans %}5. Review recorded events{% endtrans %}</summary>
+  <p>{% trans %}The coverage report lists which Audit Chain operations are recorded: rejected uploads, withheld File Gate responses, private package inspections, verified-storage refusals and quarantine decisions. Entries omit filenames, paths, digests and scanner output. A logging failure leaves the original decision in place.{% endtrans %}</p>
+</details>
 <p>{{ help_route_link(destination, 'system.status') }}</p>

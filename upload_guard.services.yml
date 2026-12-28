@@ -9,6 +9,8 @@ services:
     arguments: ['@upload_guard.scanners', '@settings', '@lock', '@file_system', '%upload_guard.settings_key%']
   Drupal\upload_guard\Status:
     arguments: ['@upload_guard.policy', '@event_dispatcher', '@module_handler', '@entity_type.manager']
+  Drupal\upload_guard\DecisionEmitter:
+    arguments: ['@event_dispatcher']
   upload_guard.package:
     class: Drupal\upload_guard\PackageInspector
-    arguments: ['@upload_guard.policy', '@file_system', '@?upload_guard_storage.remote']
+    arguments: ['@upload_guard.policy', '@file_system', '@?upload_guard_storage.remote', '@Drupal\upload_guard\DecisionEmitter']

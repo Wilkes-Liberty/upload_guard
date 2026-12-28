@@ -5,4 +5,4 @@ services:
     decoration_priority: -100
     arguments: ['@upload_guard_storage.files.inner', '@class_resolver']
   Drupal\upload_guard_storage\VerifiedWriter:
-    arguments: ['@file_system', '@upload_guard.policy', '@?upload_guard_storage.remote']
+    arguments: ['@file_system', '@upload_guard.policy', '@?upload_guard_storage.remote', '@Drupal\upload_guard\DecisionEmitter']

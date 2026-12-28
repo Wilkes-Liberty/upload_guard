@@ -34,3 +34,11 @@ tips:
     position: auto
     selector: '#upload-guard-coverage-gaps'
     body: '<p>PHP filesystem calls, shell jobs, storage SDKs, presigned uploads and custom download controllers bypass this module. Review those paths separately.</p>'
+  coverage_audit:
+    id: coverage_audit
+    plugin: text
+    label: 'Audit records'
+    weight: 4
+    position: auto
+    selector: '#upload-guard-coverage-audit'
+    body: '<p>When Audit Chain is enabled, this table lists the events that are recorded: rejected uploads, withheld File Gate responses, package inspections, verified-storage refusals and quarantine decisions. Each event adds one entry. Entries never include filenames, paths, digests or scanner output. A logging failure does not change the security decision.</p>'

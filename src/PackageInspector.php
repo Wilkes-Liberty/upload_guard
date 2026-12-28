@@ -6,6 +6,7 @@ namespace Drupal\upload_guard;
 
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\file\FileInterface;
+use Drupal\upload_guard\Event\GuardDecisionEvent;
 use Drupal\upload_guard_storage\RemoteStorageInterface;
 
 /**
@@ -24,6 +25,7 @@ final class PackageInspector {
     private readonly UploadPolicy $policy,
     private readonly FileSystemInterface $files,
     private readonly ?RemoteStorageInterface $remote = NULL,
+    private readonly ?DecisionEmitter $emitter = NULL,
   ) {}
 
   /**
@@ -44,54 +46,73 @@ final class PackageInspector {
     $maximum = min(self::MAX_BYTES, $limits['@bytes']);
     $size = (int) $archive->getSize();
     $uri = (string) $archive->getFileUri();
-    if (!class_exists(\ZipArchive::class) || $archive->isNew() || $size < 22 || $size > $maximum
-      || !str_starts_with($uri, 'private://') || strpbrk($uri, "\\\0") !== FALSE
-      || array_intersect(['', '.', '..'], explode('/', substr($uri, 10)))) {
-      throw new \RuntimeException('Select a supported private ZIP within the configured size limit.');
-    }
-    if (!$this->remote?->supports($uri)) {
-      $root = $this->files->realpath('private://');
-      $path = $this->files->realpath($uri);
-      if (!$root || !$path || $path !== $root . '/' . substr($uri, 10) || realpath($path) !== $path || !is_file($path)) {
-        throw new \RuntimeException('The private package cannot be verified.');
-      }
-      $uri = $path;
-    }
-
-    $handles = [];
-    $zip = new \ZipArchive();
-    $opened = FALSE;
+    $verdict = GuardDecisionEvent::REFUSED;
+    $scheme = GuardDecisionEvent::schemeOf($uri);
+    $bucket = GuardDecisionEvent::bucket($size);
+    $entityId = !$archive->isNew() && $archive->id() ? (string) $archive->id() : NULL;
     try {
-      $source = $this->stage(fopen($uri, 'rb'), $size, $deadline, $handles);
-      $digest = hash_file('sha256', $source);
-      if (!$digest || ($expectedDigest !== NULL && !hash_equals($expectedDigest, $digest))) {
-        throw new \RuntimeException('The package changed. Preview it again.');
+      if (!class_exists(\ZipArchive::class) || $archive->isNew() || $size < 22 || $size > $maximum
+        || !str_starts_with($uri, 'private://') || strpbrk($uri, "\\\0") !== FALSE
+        || array_intersect(['', '.', '..'], explode('/', substr($uri, 10)))) {
+        throw new \RuntimeException('Select a supported private ZIP within the configured size limit.');
       }
-      $this->scan($archive, $source, $deadline);
-      $count = $this->entryCount($source, $size);
-      $opened = $zip->open($source, \ZipArchive::CHECKCONS | \ZipArchive::RDONLY) === TRUE;
-      if (!$opened || $zip->numFiles !== $count) {
-        throw new \RuntimeException('The ZIP directory is inconsistent.');
-      }
-      $entries = [];
-      foreach ($this->manifest($zip, $maximum) as $name => $info) {
-        $path = $this->stage($zip->getStream($name), $info['size'], $deadline, $handles);
-        if (hash_file('crc32b', $path) !== sprintf('%08x', $info['crc'])) {
-          throw new \RuntimeException('A package member failed its checksum.');
+      if (!$this->remote?->supports($uri)) {
+        $root = $this->files->realpath('private://');
+        $path = $this->files->realpath($uri);
+        if (!$root || !$path || $path !== $root . '/' . substr($uri, 10) || realpath($path) !== $path || !is_file($path)) {
+          throw new \RuntimeException('The private package cannot be verified.');
         }
-        $this->checkContent($path);
-        $this->scan($archive, $path, $deadline);
-        $entries[$name] = $path;
+        $uri = $path;
       }
-      return $consume($entries, $digest);
+
+      $handles = [];
+      $zip = new \ZipArchive();
+      $opened = FALSE;
+      try {
+        $source = $this->stage(fopen($uri, 'rb'), $size, $deadline, $handles);
+        $digest = hash_file('sha256', $source);
+        if (!$digest || ($expectedDigest !== NULL && !hash_equals($expectedDigest, $digest))) {
+          throw new \RuntimeException('The package changed. Preview it again.');
+        }
+        $this->scan($archive, $source, $deadline);
+        $count = $this->entryCount($source, $size);
+        $opened = $zip->open($source, \ZipArchive::CHECKCONS | \ZipArchive::RDONLY) === TRUE;
+        if (!$opened || $zip->numFiles !== $count) {
+          throw new \RuntimeException('The ZIP directory is inconsistent.');
+        }
+        $entries = [];
+        foreach ($this->manifest($zip, $maximum) as $name => $info) {
+          $path = $this->stage($zip->getStream($name), $info['size'], $deadline, $handles);
+          if (hash_file('crc32b', $path) !== sprintf('%08x', $info['crc'])) {
+            throw new \RuntimeException('A package member failed its checksum.');
+          }
+          $this->checkContent($path);
+          $this->scan($archive, $path, $deadline);
+          $entries[$name] = $path;
+        }
+        $result = $consume($entries, $digest);
+        $verdict = GuardDecisionEvent::ACCEPTED;
+        return $result;
+      }
+      finally {
+        if ($opened) {
+          $zip->close();
+        }
+        foreach ($handles as $handle) {
+          fclose($handle);
+        }
+      }
     }
     finally {
-      if ($opened) {
-        $zip->close();
-      }
-      foreach ($handles as $handle) {
-        fclose($handle);
-      }
+      $this->emitter?->emit(
+        GuardDecisionEvent::PACKAGE,
+        $verdict,
+        'upload_guard.package',
+        $scheme,
+        $bucket,
+        'file',
+        $entityId,
+      );
     }
   }
 

@@ -79,6 +79,7 @@ final class CoverageAccessTest extends GuardTestBase {
     $this->assertSame('#upload-guard-coverage-readiness', $data['tips']['coverage_purpose']['selector']);
     $this->assertSame('#upload-guard-coverage-limits', $data['tips']['coverage_limits']['selector']);
     $this->assertSame('#upload-guard-coverage-gaps', $data['tips']['coverage_gaps']['selector']);
+    $this->assertSame('#upload-guard-coverage-audit', $data['tips']['coverage_audit']['selector']);
     $encoded = json_encode($data, JSON_THROW_ON_ERROR);
     $this->assertStringNotContainsString('private://', $encoded);
     $this->assertStringNotContainsString('/srv/', $encoded);
