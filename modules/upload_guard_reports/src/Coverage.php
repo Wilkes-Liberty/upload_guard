@@ -64,6 +64,8 @@ final class Coverage extends ControllerBase {
     $build['readiness'] = [
       '#type' => 'container',
       '#attributes' => [
+        'id' => 'upload-guard-coverage-readiness',
+        'class' => ['upload-guard-coverage-readiness'],
         'role' => 'status',
         'aria-live' => 'polite',
       ],
@@ -78,6 +80,10 @@ final class Coverage extends ControllerBase {
     }
     $build['status'] = [
       '#type' => 'table',
+      '#attributes' => [
+        'id' => 'upload-guard-coverage-limits',
+        'class' => ['upload-guard-coverage-limits'],
+      ],
       '#header' => [$this->t('Check'), $this->t('Result')],
       '#rows' => $rows,
     ];
@@ -86,6 +92,10 @@ final class Coverage extends ControllerBase {
     ];
     $build['gaps'] = [
       '#type' => 'table',
+      '#attributes' => [
+        'id' => 'upload-guard-coverage-gaps',
+        'class' => ['upload-guard-coverage-gaps'],
+      ],
       '#caption' => $this->t('Writes this module does not intercept'),
       '#header' => [$this->t('Entry point'), $this->t('Review')],
       '#rows' => [

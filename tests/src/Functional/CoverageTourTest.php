@@ -9,6 +9,7 @@ use Drupal\user\Entity\Role;
 use Drupal\user\RoleInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Checks the coverage page and Tour with the core administration theme.
@@ -104,6 +105,14 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
     $this->assertSession()->responseNotContains('private://');
     $this->assertSession()->responseNotContains('/var/lib/clamav');
     $this->assertSession()->elementExists('css', '.js-tour-start-button, .js-tour-start-toolbar, #toolbar-tab-tour button');
+
+    $file = dirname(__DIR__, 3) . '/modules/upload_guard_reports/config/optional/tour.tour.upload_guard_coverage.yml';
+    $data = Yaml::parseFile($file);
+    foreach ($data['tips'] as $id => $tip) {
+      $this->assertIsString($tip['selector']);
+      $this->assertNotSame('', $tip['selector'], $id);
+      $this->assertSession()->elementExists('css', $tip['selector']);
+    }
 
     $tour = $this->container->get('entity_type.manager')->getStorage('tour')->load('upload_guard_coverage');
     $this->assertNotNull($tour);

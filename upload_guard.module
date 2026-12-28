@@ -5,7 +5,29 @@
  * Reports the effective upload policy without exposing connection details.
  */
 
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Url;
 use Drupal\upload_guard\Status;
+
+/**
+ * Implements hook_help().
+ */
+function upload_guard_help($route_name, RouteMatchInterface $route_match): ?string {
+  if ($route_name !== 'help.page.upload_guard') {
+    return NULL;
+  }
+  $output = '<p>' . t('Upload Guard requires a clean result from every selected scanner when Drupal validates a new file. Unchecked or changed files are rejected.') . '</p>';
+  $routes = \Drupal::service('router.route_provider')->getRoutesByNames(['help.help_topic']);
+  if ($routes) {
+    $output .= '<p>' . t('See <a href=":url">Verifying upload and download protection</a> for setup, access and verification.', [
+      ':url' => Url::fromRoute('help.help_topic', ['id' => 'upload_guard.setup'])->toString(),
+    ]) . '</p>';
+  }
+  else {
+    $output .= '<p>' . t('See the help topic Verifying upload and download protection for setup, access and verification.') . '</p>';
+  }
+  return $output;
+}
 
 /**
  * Implements hook_runtime_requirements().
