@@ -41,6 +41,9 @@ final class ConfigRoundTripTest extends UploadGuardFunctionalTestBase {
     $second = $this->exportSync();
     $this->assertSame($first, $second);
 
+    $this->assertArrayHasKey('clamav.settings', $second);
+    $this->container->get('module_installer')->uninstall(['clamav']);
+    $this->assertFalse($this->container->get('module_handler')->moduleExists('clamav'));
     $this->container->get('state')->set('upload_guard.ready', FALSE);
     $this->container->get('module_installer')->uninstall([
       'upload_guard_storage',

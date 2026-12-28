@@ -90,14 +90,16 @@ final class LiveClamavDaemonTest extends GuardTestBase {
    */
   public function testJsonApiStream(): void {
     $handler = $this->container->get('file.upload_handler');
+    // Drupal 10 needs the legacy flag for streams without form validation.
+    $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     $path = $this->directory . '/private/input';
     file_put_contents($path, 'stream-ok');
-    $ok = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 9), [], 'private://', FileExists::Replace);
+    $ok = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, 9), [], 'private://', FileExists::Replace, ...$legacy);
     $this->assertFalse($ok->hasViolations());
     $this->assertSame('stream-ok', file_get_contents('private://api.txt'));
 
     file_put_contents($path, $this->eicarBytes());
-    $denied = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, strlen($this->eicarBytes())), [], 'private://', FileExists::Replace);
+    $denied = $handler->handleFileUpload(new InputStreamUploadedFile('api.txt', 'api.txt', $path, strlen($this->eicarBytes())), [], 'private://', FileExists::Replace, ...$legacy);
     $this->assertTrue($denied->hasViolations());
     $this->assertSame('stream-ok', file_get_contents('private://api.txt'));
     $this->assertStringNotContainsString($path, (string) $denied->getViolations()[0]->getMessage());

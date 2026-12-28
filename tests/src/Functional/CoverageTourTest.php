@@ -11,7 +11,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Checks the coverage page, optional Tour and Claro at a narrow width.
+ * Checks the coverage page and Tour with the core administration theme.
  *
  * @group upload_guard
  */
@@ -31,7 +31,6 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
     'block',
     'file',
     'filter',
-    'toolbar',
     'user',
     'system',
     'clamav',
@@ -43,20 +42,27 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
    * {@inheritdoc}
    */
   protected function setUp(): void {
+    if (version_compare(\Drupal::VERSION, '11.5', '>=')) {
+      $this->defaultTheme = 'default_admin';
+    }
     parent::setUp();
     if (!$this->container->get('extension.list.module')->exists('tour')) {
       $this->markTestSkipped('Tour is not present in this codebase.');
     }
-    $this->container->get('module_installer')->install(['tour']);
+    $modules = ['tour'];
+    if (version_compare(\Drupal::VERSION, '11.5', '>=')) {
+      $modules[] = 'upload_guard_test_tour';
+    }
+    $this->container->get('module_installer')->install($modules);
     $this->rebuildAll();
-    $this->config('system.theme')->set('admin', 'claro')->save();
+    $this->config('system.theme')->set('admin', $this->defaultTheme)->save();
     // Drupal 10 core offers Tour in the toolbar. Contrib also has a block.
     if ($this->container->get('plugin.manager.block')->hasDefinition('tour_button_block')) {
       Block::create([
         'id' => 'ug_tour_button',
         'plugin' => 'tour_button_block',
         'region' => 'content',
-        'theme' => 'claro',
+        'theme' => $this->defaultTheme,
         'weight' => -10,
         'settings' => [
           'label' => 'Tour',
@@ -64,10 +70,14 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
         ],
       ])->save();
     }
+    else {
+      $this->container->get('module_installer')->install(['toolbar']);
+      $this->rebuildAll();
+    }
   }
 
   /**
-   * Operators can open the report; Tour config loads; markup stays path-free.
+   * Operators can open the report and its tour without exposing file paths.
    */
   public function testCoveragePageAndTour(): void {
     $role = Role::load(RoleInterface::AUTHENTICATED_ID);
@@ -76,12 +86,15 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
       ->grantPermission('view upload guard coverage')
       ->grantPermission('access tour')
       ->save();
-    $account = $this->drupalCreateUser([
+    $permissions = [
       'view upload guard coverage',
       'access tour',
       'access administration pages',
-      'access toolbar',
-    ]);
+    ];
+    if ($this->container->get('module_handler')->moduleExists('toolbar')) {
+      $permissions[] = 'access toolbar';
+    }
+    $account = $this->drupalCreateUser($permissions);
     $this->drupalLogin($account);
     $this->drupalGet('/admin/reports/upload-guard');
     $this->assertSession()->statusCodeEquals(200);

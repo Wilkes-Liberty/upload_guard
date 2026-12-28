@@ -1,0 +1,19 @@
+<?php
+
+/**
+ * @file
+ * Asset ordering for the coverage tour test on Drupal 11.5.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_library_info_alter().
+ */
+function upload_guard_test_tour_library_info_alter(array &$libraries, string $extension): void {
+  // Core 11.5 ignores these weights. Tour already declares the dependency.
+  if ($extension === 'tour' && in_array('tour/third-party', $libraries['tour']['dependencies'] ?? [], TRUE)) {
+    unset($libraries['tour']['js']['js/tour.js']['weight']);
+    unset($libraries['third-party']['js']['dist/third-party.js']['weight']);
+  }
+}
