@@ -14,3 +14,5 @@ services:
   logger.channel.file_gate_upload_guard:
     parent: logger.channel_base
     arguments: ['file_gate_upload_guard']
+  Drupal\file_gate_upload_guard\Hook\FileGateUploadGuardHooks:
+    arguments: ['@keyvalue']

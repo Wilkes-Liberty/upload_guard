@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\upload_guard_storage;
+
+use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
+
+/**
+ * Wraps whatever class currently implements file.upload_handler.
+ */
+final class UploadHandlerDecoratorPass implements CompilerPassInterface {
+
+  /**
+   * {@inheritdoc}
+   */
+  public function process(ContainerBuilder $container): void {
+    if (!$container->hasDefinition('file.upload_handler')) {
+      return;
+    }
+    $id = 'upload_guard_storage.upload_handler';
+    if ($container->hasDefinition($id)) {
+      return;
+    }
+    $container->register($id, VerifiedUploadHandler::class)
+      ->setPublic(TRUE)
+      ->setDecoratedService('file.upload_handler', $id . '.inner', 100)
+      ->setArguments([
+        new Reference($id . '.inner'),
+        new Reference(UploadValidationSubscriber::class),
+        new Reference(VerifiedWriter::class),
+      ]);
+  }
+
+}

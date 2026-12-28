@@ -132,8 +132,12 @@ final class UploadPolicy {
       // Check the same snapshot between engines. A provider cannot alter the
       // copy or its metadata for a later provider.
       foreach (array_keys($checks) as $id) {
-        if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000 || !$this->pool->clean($id, clone $copy) || !hash_equals($digest, hash_file('sha256', $quarantine))) {
-          return (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.');
+        if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000) {
+          return (string) $this->t('The file inspection took too long. Try again later.');
+        }
+        $verdict = $this->pool->verdict($id, clone $copy);
+        if ($verdict !== 'clean' || !hash_equals($digest, hash_file('sha256', $quarantine))) {
+          return $this->refusal($verdict);
         }
       }
       // Reopen by path so a replaced source inode cannot inherit the verdict.
@@ -172,6 +176,16 @@ final class UploadPolicy {
       }
       $this->lock->release($slot);
     }
+  }
+
+  /**
+   * Returns the user-facing refusal for a non-clean scanner verdict.
+   */
+  private function refusal(string $verdict): string {
+    return match ($verdict) {
+      'unavailable' => (string) $this->t('The security scanner is temporarily unavailable, please try again later.'),
+      default => (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.'),
+    };
   }
 
 }
