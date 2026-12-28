@@ -1,7 +1,8 @@
 # Contributing to Upload Guard
 
-I develop this module on [GitHub](https://github.com/Wilkes-Liberty/upload_guard)
-and mirror the development branch and release tags to Drupal.org for packaging.
+Development takes place on [GitHub](https://github.com/Wilkes-Liberty/upload_guard).
+Maintainers mirror the development branch and release tags to Drupal.org
+for packaging.
 
 Search the [Drupal.org issue queue](https://git.drupalcode.org/project/upload_guard/-/work_items)
 before reporting a bug or proposing a feature. Include the Drupal, PHP and
@@ -35,8 +36,7 @@ the module tests and coding standards checks. For a pull request, link
 the Drupal.org pipeline for the same commit or record which checks remain
 outstanding. A passing run on an earlier commit does not cover a new change.
 
-After an approved merge, fetch the current GitHub branch and push only the
-reviewed commit to the corresponding Drupal.org branch. Check for divergence
-first. Stop if the update would require a force push. Confirm both branch
-tips match and inspect the Drupal.org pipeline for that revision before
-packaging. Publish release tags separately.
+After an approved merge, fetch both branches and check for divergence.
+Push the reviewed commit to Drupal.org only if the update is a fast-forward.
+Confirm both branch tips match and inspect the Drupal.org pipeline for
+that revision before packaging. Publish release tags separately.

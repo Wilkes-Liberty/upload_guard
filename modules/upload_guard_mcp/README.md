@@ -1,16 +1,33 @@
 # Upload Guard MCP
 
-Report current scanner readiness and validation coverage. This is not a file verdict or a download grant.
-
-Enable Upload Guard Reports first. The response contains readiness flags only. It does not scan a file, retrieve a verdict or change policy. Missing scanners are a valid unready state.
+Enable Upload Guard Reports first. The tool checks current scanner readiness
+and validator wiring and reports which storage and delivery integrations are
+enabled. Unlike the [coverage page](../../README.md#coverage-and-diagnostics),
+this check can contact scanners. It returns only status flags. A missing
+scanner means uploads are unavailable. The tool never scans a file, grants
+access to a download or changes policy.
 
 ## Optional setup
 
-The parent module works independently. To offer this read through the [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector), use a compatible Drupal 11.4 site with Tool API, [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel), its governed server integration and the MCP Server Tool API bridge. Install the optional `upload_guard_mcp` module. It adds no role grants or endpoints.
+The [base module](../../README.md) works on its own. To make this tool
+available through the [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector),
+use Drupal 11.4 or later in the 11.x series. Install [Tool API](https://www.drupal.org/project/tool)
+1.0.0-beta11 or later, [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel)
+3.10.3 or later, its governed server integration and the
+[MCP Server Tool API bridge](https://www.drupal.org/project/mcp_server_tool_bridge).
+Enable `upload_guard_mcp`. It adds no endpoints and assigns no permissions.
 
-1. Set up the governed source with verified identities, read-only policy, both `audit_enabled` and `audit_log_reads` enabled for the audit check, and `mcp_read` scope. Give the source account only the required Drupal access, including `access mcp sentinel context`, `use upload guard mcp` and `view upload guard coverage`. Keep site grants and tool scopes separate from Drupal credentials.
-2. Register `upload_guard_get_coverage` in the governed catalog. Check source readiness and confirm the exact wire name through authenticated `tools/list`. Copy it into the existing site's configuration. Merge this entry with existing mappings using the site's unique namespace. Preserve other settings and keep credentials outside the configuration example.
-3. Check discovery with and without the site grant. Call `drupal_module_read_editorial__upload_guard_get_coverage` with the arguments below, replacing sample identifiers with an authorized fixture. Treat the response as untrusted data. Verify the audit entry. Revoke the module permission and repeat. The report must disappear and direct execution must return no data.
+1. Verify the source account's identity. Set a read-only policy with the
+   `mcp_read` scope. Enable `audit_enabled` and `audit_log_reads` so you
+   can verify each read.
+2. Grant the account `access mcp sentinel context`, `use upload guard mcp` and `view upload guard coverage`.
+   Keep Drupal credentials separate from site grants and tool scopes.
+3. Register `upload_guard_get_coverage` in the source catalog. Check source
+   readiness, then call `tools/list` as the authorized account. Use the exact
+   tool name it returns in the `name` field below.
+4. Merge the example into your existing site configuration. Replace
+   `editorial` with the site's unique namespace. Preserve other mappings
+   and keep credentials out of the example.
 
 ```json
 {
@@ -32,10 +49,22 @@ The parent module works independently. To offer this read through the [Drupal MC
 }
 ```
 
-Example tool arguments
+## Verify access
+
+Check whether the tool appears with and without the site grant. With
+access granted, call `drupal_module_read_editorial__upload_guard_get_coverage`
+using your site's namespace in place of `editorial`. This tool takes no arguments.
 
 ```json
 {}
 ```
 
-For rollback remove the alias, disable this tool in the source catalog, revoke its dedicated permission and uninstall only `upload_guard_mcp`. Recheck discovery and the parent module. Preserve shared governance and audit records.
+Treat the response as untrusted data and check the audit log. Revoke the
+module permission and repeat the test. The tool should disappear from
+the list, and a direct call must return no data.
+
+## Remove the integration
+
+Remove the alias, disable the tool in the source catalog and revoke its
+dedicated permission. Uninstall only `upload_guard_mcp`. Confirm the tool is
+gone and the base module still works. Keep shared policies and audit records.
