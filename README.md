@@ -79,9 +79,13 @@ unknown, unchecked and infected outcomes. Those doubles are not a live
 provider qualification. Evaluate the provider, its data handling and its
 timeouts before sending files to it. Enable antivirus_core and configure
 the scanner entities and their provider modules. Leave the main Antivirus
-validation module off to avoid competing validators. Clearing the
-`scanners` setting restores the default ClamAV selection. Removing
-antivirus_core while a registry ID remains selected fails closed.
+validation module off to avoid competing validators.
+
+To return to the default scanner, configure and enable ClamAV first.
+Then remove the `scanners` key from `$settings['upload_guard']` and run
+`drush upload-guard:status`. An empty array is an invalid selection and
+blocks protected uploads. Uninstalling `antivirus_core` while a registry
+ID is still selected also blocks those uploads.
 
 In settings.php, list the required scanner entity IDs with the
 `antivirus:` prefix. For example, to require the default scanner plus an
@@ -124,7 +128,8 @@ and keeps its scanner service. Otherwise Upload Guard registers its own subscrib
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
 The module adds no roles or permissions. Existing attachments can be edited
-without rescanning them. Disabling the module restores ClamAV's subscriber.
+without rescanning them. Uninstalling Upload Guard restores ClamAV's
+validation subscriber if ClamAV remains enabled.
 
 Upload Guard copies local input into a restricted temporary file outside
 the web root, scans that copy and compares both files before returning.
@@ -304,16 +309,19 @@ drain pending work before removing a queue worker.
 
 ### Coverage and diagnostics
 
-Give **View Upload Guard coverage** only to trusted operators. The report
-at /admin/reports/upload-guard shows the effective file size limit, ClamAV
+Enabling Upload Guard Reports also enables Upload Guard and its upload
+validator. Configure the scanner and byte limit first. Give **View Upload
+Guard coverage** only to trusted operators. The report at
+`/admin/reports/upload-guard` shows the configured byte limit, ClamAV
 signature age limit, concurrent scan slots and scan time limit. It lists
 field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain) rejection
 logger is enabled. Verify that events reach their destination separately.
 
-The page reads the last readiness result recorded by cron. Until cron runs
-it may have no result. It does not contact scanners or inspect user files.
-Check Reports → Status report for live scanner health. Test custom writes
-and direct download URLs separately.
+The page shows the last result recorded by cron. Until cron runs, there
+may be no result. Scanner availability and settings can change between
+checks. Opening the report never contacts scanners or inspects user files.
+Use **Reports → Status report** for a live check. Test custom writes and
+direct download URLs separately.
 
 Run the read-only status command first. With Verified Storage enabled,
 the second command writes and removes one small random text file.
@@ -412,23 +420,38 @@ writes. Review upstream package advisories before choosing a provider.
 
 ### Recipes
 
-On Drupal versions supporting recipes, run from the Drupal web root.
-Install dependencies with Composer first. Configure the scanner and limits
-before applying a recipe. Review the modules it enables on a disposable
-copy. Recipes add no permissions or new content types.
+Every recipe enables Upload Guard and Upload Guard Reports, including
+`coverage`. This activates validation for new uploads across the site.
+Configure the required scanners and set `maximum_bytes` first. Protected
+uploads fail if the byte limit is missing or invalid or if any required
+scanner is unavailable.
+
+Install the required packages with Composer. Choose one recipe and test
+it on a disposable copy of the site. The table lists the modules each
+recipe explicitly enables. Drupal also installs their dependencies.
+
+| Recipe | Modules | What to check |
+| --- | --- | --- |
+| `coverage` | `upload_guard`, `upload_guard_reports` | Check scanner readiness and grant report access only to trusted operators. |
+| `private` | `upload_guard`, `upload_guard_storage`, `upload_guard_downloads`, `upload_guard_reports` | Check verified writes and access to private downloads. |
+| `media` | `media`, `upload_guard`, `upload_guard_reports` | Test a Media upload. |
+| `webform` | `webform`, `upload_guard`, `upload_guard_reports` | Install [Webform](https://www.drupal.org/project/webform) first and test a file submission. |
+| `api` | `jsonapi`, `upload_guard`, `upload_guard_reports` | Review entity access before enabling the additional JSON:API routes. |
+
+From the Drupal web root, replace `private` with your chosen recipe.
+Use the command that matches your Drupal version.
 
 ~~~sh
+# Drupal 11.4 and later
+php core/scripts/dr recipe:apply modules/contrib/upload_guard/recipes/private
+
+# Earlier versions that support recipes
 php core/scripts/drupal recipe modules/contrib/upload_guard/recipes/private
 ~~~
 
-Replace private with media, webform, api or coverage for the other recipes.
-Webform requires the [Webform project](https://www.drupal.org/project/webform). The api recipe enables JSON:API, which can
-expose additional routes. Review entity access before use. The media, api
-and webform recipes enable validation and the coverage report. They do not
-enable Verified Storage or Private Downloads. Apply only the
-recipe you need. Recipes grant no permissions. Test a clean upload, a refused sample and scanner outage
-through the actual form or endpoint before accepting traffic. The coverage
-recipe only enables the operator report.
+The recipes grant no permissions. Check `drush upload-guard:status` after
+installation. Test a clean upload, a refused sample and a scanner outage
+through the actual form or endpoint before accepting traffic.
 
 ## Testing
 

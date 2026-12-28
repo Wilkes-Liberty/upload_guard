@@ -1,5 +1,6 @@
-name: 'Upload Guard coverage report'
-description: 'Enable the operator coverage report. Grant the coverage permission only to trusted operators after applying this recipe.'
+name: 'Upload Guard validation and coverage report'
+description: 'Configure a scanner and byte limit before applying this recipe. It enables upload validation and the coverage report.'
 type: 'Security'
 install:
+  - upload_guard
   - upload_guard_reports

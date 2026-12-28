@@ -2,17 +2,21 @@
 
 ## 1.0.0-beta1 (candidate)
 
-The coverage report lists writes this module does not intercept and announces
-an unavailable last cron result without contacting scanners. An optional Tour
-and a coverage recipe are packaged. Kernel tests cover disabled and
-unreachable scanners, busy scan slots, content-bound verdicts, public
-publication, Flysystem collisions, File Gate authorization versus scan
-refusals, quarantine worker loss and recipe manifests.
+The coverage report lists writes this module does not intercept and
+flags failures from the last cron check without contacting scanners.
+The optional [Tour](https://www.drupal.org/project/tour) explains scan
+limits. The [coverage recipe](README.md#recipes) enables both upload
+validation and reporting. Configure a scanner and byte limit before
+applying it.
 
-This candidate is not a stable tag. Live ClamAV daemons, target S3 IAM,
+Tests cover unavailable scanners, busy scan slots, verdicts tied to file
+contents, public storage, Flysystem collisions, interrupted quarantine
+jobs and recipe manifests. They also distinguish [File Gate](https://www.drupal.org/project/file_gate)
+access denials from scan failures.
+
+Before a stable release, verify live ClamAV daemons, S3 access policies,
 [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector)
-sessions, Webform UI, keyboard accessibility and Drupal.org packaging remain
-unperformed. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+sessions, Webform submissions, keyboard access and Drupal.org packaging. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
 
 Rebuild Drupal caches after updating. No new permissions are granted.
 
