@@ -66,4 +66,41 @@ final class ScannerPoolTest extends GuardTestBase {
     }
   }
 
+  /**
+   * A disabled or throwing registry scanner fails closed.
+   */
+  public function testDisabledAndThrowingProviders(): void {
+    $plugin = $this->createMock(AntiVirusPluginInterface::class);
+    $plugin->method('isAvailable')->willReturn(FALSE);
+    $disabled = $this->createMock(AntiVirusScannerInterface::class);
+    $disabled->method('id')->willReturn('paused');
+    $disabled->method('status')->willReturn(FALSE);
+    $disabled->method('scanner')->willReturn($plugin);
+    $disabled->expects($this->never())->method('scan');
+    $throwing = $this->createMock(AntiVirusScannerInterface::class);
+    $throwing->method('id')->willReturn('faulty');
+    $throwing->method('status')->willReturn(TRUE);
+    $throwing->method('scanner')->willThrowException(new \RuntimeException('provider'));
+    $throwing->expects($this->never())->method('scan');
+    $this->container->set('antivirus_core.scanners', new ScannersList([
+      'paused' => $disabled,
+      'faulty' => $throwing,
+    ]));
+    $reader = $this->container->get(Status::class);
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'scanners' => ['antivirus:paused'],
+    ]);
+    $this->assertSame(['antivirus:paused' => 'disabled'], $reader->report()['scanner_checks']);
+    $this->assertFalse($reader->report()['ready']);
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'scanners' => ['antivirus:faulty'],
+    ]);
+    $this->assertSame(['antivirus:faulty' => 'unavailable'], $reader->report()['scanner_checks']);
+    $uri = 'temporary://check.txt';
+    file_put_contents($uri, 'test');
+    $this->assertCount(1, $this->container->get('file.validator')->validate(File::create(['uri' => $uri]), []));
+  }
+
 }

@@ -1,5 +1,21 @@
 # Upload Guard changes
 
+## 1.0.0-beta1 (candidate)
+
+The coverage report lists writes this module does not intercept and announces
+an unavailable last cron result without contacting scanners. An optional Tour
+and a coverage recipe are packaged. Kernel tests cover disabled and
+unreachable scanners, busy scan slots, content-bound verdicts, public
+publication, Flysystem collisions, File Gate authorization versus scan
+refusals, quarantine worker loss and recipe manifests.
+
+This candidate is not a stable tag. Live ClamAV daemons, target S3 IAM,
+[Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector)
+sessions, Webform UI, keyboard accessibility and Drupal.org packaging remain
+unperformed. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+
+Rebuild Drupal caches after updating. No new permissions are granted.
+
 ## 1.0.0-alpha3
 
 The coverage report shows the effective ClamAV signature age limit, scan

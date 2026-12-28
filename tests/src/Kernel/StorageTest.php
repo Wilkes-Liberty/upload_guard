@@ -43,7 +43,18 @@ final class StorageTest extends GuardTestBase {
     parent::bootEnvironment();
     $this->directory = sys_get_temp_dir() . '/guard-' . bin2hex(random_bytes(12));
     mkdir($this->directory, 0700);
-    $this->setSetting('file_private_path', $this->directory);
+    mkdir($this->directory . '/public', 0700);
+    mkdir($this->directory . '/private', 0700);
+    $this->setSetting('file_private_path', $this->directory . '/private');
+    $this->setSetting('file_public_path', $this->directory . '/public');
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    $this->container->get('stream_wrapper_manager')->register();
   }
 
   /**
@@ -138,7 +149,7 @@ final class StorageTest extends GuardTestBase {
     $repo = $this->container->get('file.repository');
     $original = $this->directory . '/original.txt';
     file_put_contents($original, 'original');
-    $link = $this->directory . '/link.txt';
+    $link = $this->directory . '/private/link.txt';
     symlink($original, $link);
     try {
       foreach (['private://link.txt', 'private://sub/../original.txt', 'remote://sample.txt'] as $uri) {
@@ -170,7 +181,7 @@ final class StorageTest extends GuardTestBase {
       Scanner::FILE_IS_UNCHECKED,
     );
     $fs = $this->container->get('file_system');
-    $source = $fs->saveData('safe', $this->directory . '/direct.txt');
+    $source = $fs->saveData('safe', 'private://direct.txt');
     $this->assertSame('safe', file_get_contents($source));
     $copy = $fs->copy($source, 'private://copy.txt');
     $target = $fs->move($copy, 'private://target.txt');
@@ -195,7 +206,43 @@ final class StorageTest extends GuardTestBase {
         $this->assertSame('safe', file_get_contents($target));
       }
     }
-    $this->assertFalse($fs->moveUploadedFile($this->directory . '/direct.txt', $target));
+    $this->assertFalse($fs->moveUploadedFile($this->directory . '/private/direct.txt', $target));
+  }
+
+  /**
+   * Publishes a clean public upload and refuses a failed replacement.
+   */
+  public function testPublicPublication(): void {
+    $fs = $this->container->get('file_system');
+    $root = realpath($this->directory . '/public');
+    $this->assertNotFalse($root);
+    $this->assertSame($root, $fs->realpath('public://'));
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_INFECTED,
+    );
+    $repo = $this->container->get('file.repository');
+    $uri = 'public://notice.txt';
+    $this->assertSame($uri, $repo->writeData('clean', $uri)->getFileUri());
+    $this->assertSame('clean', file_get_contents($uri));
+    try {
+      $repo->writeData('blocked', $uri, FileExists::Replace);
+      $this->fail('A rejected public replacement must not replace the previous file.');
+    }
+    catch (FileWriteException) {
+      $this->assertSame('clean', file_get_contents($uri));
+    }
+  }
+
+  /**
+   * PHP filesystem calls bypass Drupal and must be listed as uncovered writes.
+   */
+  public function testUnenforcedDirectWrite(): void {
+    $this->scanner()->expects($this->never())->method('scan');
+    $uri = 'private://raw.txt';
+    $this->assertSame(7, file_put_contents($uri, 'unsaved'));
+    $this->assertSame('unsaved', file_get_contents($uri));
+    $this->assertFileExists($this->directory . '/private/raw.txt');
   }
 
   /**
