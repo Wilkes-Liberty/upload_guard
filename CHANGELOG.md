@@ -1,6 +1,6 @@
 # Upload Guard changes
 
-## 1.0.0-beta1 (candidate)
+## 1.0.0-beta1
 
 The coverage report lists writes this module does not intercept and
 flags failures from the last cron check without contacting scanners.
