@@ -1,0 +1,8 @@
+name: 'Upload Guard Tour test'
+type: module
+description: 'Use Tour library dependencies for asset order on Drupal 11.5.'
+package: Testing
+hidden: true
+core_version_requirement: ^11.5
+dependencies:
+  - tour:tour

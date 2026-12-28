@@ -29,6 +29,12 @@ phpunit:
         git -C "$destination" checkout --quiet --detach "$revision"
         test -f "$destination/file_gate.info.yml"
         mv tests/integration/DeliveryTest.php tests/src/Kernel/
+        # Drupal 10 ships Tour in core. On Drupal 11 test its real button block.
+        destination="$CI_PROJECT_DIR/$_WEB_ROOT/modules/contrib/tour"
+        git init --quiet "$destination"
+        git -C "$destination" fetch --quiet --depth=1 https://git.drupalcode.org/project/tour.git 1c7ba6d8cd04772feada1ca68ecef03b22d47c7d
+        git -C "$destination" checkout --quiet --detach FETCH_HEAD
+        test -f "$destination/tour.info.yml"
       fi
 
 # Supply pinned sources to static analysis only. Keep the site independent
@@ -57,6 +63,9 @@ phpstan:
       scan_project audit_chain c33cc56d9e09a3b2f94d430011503b45f674c148
       scan_project tool 24c8974d0c7d6a1a3c86bcdbf908ea2e7bc5266a
       scan_project mcp_sentinel f39f857c8792e4146db8a11875e16cc93d51529c
+      if test ! -f "$CI_PROJECT_DIR/$_WEB_ROOT/core/modules/tour/tour.info.yml"; then
+        scan_project tour 1c7ba6d8cd04772feada1ca68ecef03b22d47c7d
+      fi
       # PHPUnit 9 discovers docblocks. Check the parallel PHPUnit 11 attributes too.
       if test ! -d "$CI_PROJECT_DIR/vendor/phpunit/phpunit/src/Framework/Attributes"; then
         curl -fsSL --retry 3 https://codeload.github.com/sebastianbergmann/phpunit/tar.gz/c14b3145a2fcfa5dd9b25ee999ce2ba5933adf6f -o "$types/tests.tar.gz"
