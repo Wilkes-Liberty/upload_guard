@@ -70,15 +70,15 @@ final class FinalHandlerDecoratorTest extends GuardTestBase {
    * The decorator wraps the final inner handler and publishes scanned bytes.
    */
   public function testDecoratorWrapsFinalHandlerAndVerifies(): void {
-    $handler = $this->container->get('file.upload_handler');
-    $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
-    $inner = (new \ReflectionProperty($handler, 'inner'))->getValue($handler);
-    $this->assertInstanceOf(SecureFileUploadHandler::class, $inner);
-
+    // Mock the scanner before resolving services that inject ScannerPool.
     $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(
       Scanner::FILE_IS_CLEAN,
       Scanner::FILE_IS_INFECTED,
     );
+    $handler = $this->container->get('file.upload_handler');
+    $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
+    $inner = (new \ReflectionProperty($handler, 'inner'))->getValue($handler);
+    $this->assertInstanceOf(SecureFileUploadHandler::class, $inner);
     $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     $path = $this->directory . '/private/input';
     file_put_contents($path, 'clean');
