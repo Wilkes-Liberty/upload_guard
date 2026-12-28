@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Drupal\Tests\upload_guard\Kernel;
 
 use Drupal\clamav\Scanner;
+use Drupal\Core\File\Exception\FileException;
 use Drupal\Core\File\Exception\FileWriteException;
 use Drupal\file\Entity\File;
 use Drupal\upload_guard_downloads\PrivateDelivery;
 use Drupal\upload_guard_flysystem\FlysystemImport;
 use Drupal\upload_guard_quarantine\Quarantine;
+use Drupal\upload_guard\Status;
 use Drupal\upload_guard_reports\Coverage;
 use Drupal\upload_guard_signed\SignedDownload;
 use Drupal\user\Entity\User;
@@ -142,6 +144,35 @@ final class ExtensionsTest extends GuardTestBase {
   }
 
   /**
+   * Worker loss and busy or expired intake withhold without a second release.
+   */
+  public function testQueueFailureModes(): void {
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'max_concurrent_scans' => 1,
+    ]);
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $service = $this->container->get(Quarantine::class);
+    $worker = $this->container->get('plugin.manager.queue_worker')->createInstance('upload_guard_quarantine');
+    $stream = tmpfile();
+    fwrite($stream, 'held');
+    rewind($stream);
+    $id = $service->submit($stream);
+    fclose($stream);
+    $store = $this->container->get('keyvalue.expirable')->get('upload_guard_quarantine');
+    $record = $store->get($id);
+    $record['expires'] = 1;
+    $store->setWithExpire($id, $record, 86400);
+    $worker->processItem($id);
+    $this->assertSame(['state' => 'withheld'], $service->status($id));
+    $worker->processItem($id);
+    $this->assertSame(['state' => 'withheld'], $service->status($id));
+    $this->assertArrayNotHasKey('uri', $service->status($id));
+
+    $this->assertFileDoesNotExist($this->directory . '/pending/upload-guard-' . $id);
+  }
+
+  /**
    * Shows bounded limits and historical readiness without scanner traffic.
    */
   public function testCoverage(): void {
@@ -170,11 +201,47 @@ final class ExtensionsTest extends GuardTestBase {
     $this->assertSame('1', $rows['Scan time limit in seconds']);
     $this->assertSame('Off', $rows['Audit Chain rejection logging']);
     $this->assertStringNotContainsString('private_scanner', implode(' ', $rows));
+    $this->assertSame([
+      'max-age' => 0,
+      'contexts' => ['user.permissions', 'languages:language_interface'],
+      'tags' => ['config:field_storage_config_list'],
+    ], $build['#cache']);
+    $this->assertSame('status', $build['readiness']['#attributes']['role']);
+    $gaps = implode(' ', array_map(static fn(array $row): string => $row[0] . ' ' . $row[1], $build['gaps']['#rows']));
+    $this->assertStringContainsString('PHP filesystem functions', $gaps);
+    $this->assertStringNotContainsString($this->directory, $gaps);
+    $this->assertStringNotContainsString('private://', json_encode($build, JSON_THROW_ON_ERROR));
 
     $this->container->get('state')->set('upload_guard.ready', FALSE);
-    $this->assertSame('Protection unavailable', (string) $controller->report()['status']['#rows'][0][1]);
+    $unavailable = $controller->report();
+    $this->assertSame('Protection unavailable', (string) $unavailable['status']['#rows'][0][1]);
+    $this->assertArrayHasKey('alert', $unavailable['readiness']);
     $this->container->get('state')->set('upload_guard.ready', TRUE);
     $this->assertSame('Ready', (string) $controller->report()['status']['#rows'][0][1]);
+  }
+
+  /**
+   * The coverage page keeps the last cron result while live status rechecks.
+   */
+  public function testCoverageDistinctFromLiveStatus(): void {
+    $this->scanner(2 * 3600);
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'signature_max_age_hours' => 48,
+    ]);
+    $this->container->get('state')->set('upload_guard.ready', TRUE);
+    $reader = $this->container->get(Status::class);
+    $this->assertTrue($reader->report()['ready']);
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'signature_max_age_hours' => 1,
+    ]);
+    $this->assertFalse($reader->report()['ready']);
+    $page = Coverage::create($this->container)->report();
+    $this->assertSame('Ready', (string) $page['status']['#rows'][0][1]);
+    $encoded = json_encode($page, JSON_THROW_ON_ERROR);
+    $this->assertStringNotContainsString($this->directory, $encoded);
+    $this->assertStringNotContainsString('sensitive', $encoded);
   }
 
   /**
@@ -209,6 +276,44 @@ final class ExtensionsTest extends GuardTestBase {
     catch (FileWriteException $e) {
       $this->assertStringContainsString('incomplete', $e->getMessage());
       $this->assertFileDoesNotExist($this->directory . '/private/short.txt');
+    }
+  }
+
+  /**
+   * Imports a complete Flysystem object once and refuses a colliding rewrite.
+   */
+  public function testFlysystemImportAndCollision(): void {
+    $this->scanner()->expects($this->once())->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $mount = new class {
+
+      /**
+       * Returns the advertised object length.
+       */
+      public function fileSize(string $key): int {
+        return 8;
+      }
+
+      /**
+       * Returns the full object stream.
+       */
+      public function readStream(string $key) {
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, 'complete');
+        rewind($stream);
+        return $stream;
+      }
+
+    };
+    $service = $this->container->get(FlysystemImport::class);
+    $uri = $service->fromMount($mount, 'item', 'private://complete.txt');
+    $this->assertSame('private://complete.txt', $uri);
+    $this->assertSame('complete', file_get_contents($uri));
+    try {
+      $service->fromMount($mount, 'item', 'private://complete.txt');
+      $this->fail('A colliding Flysystem import was accepted.');
+    }
+    catch (FileException) {
+      $this->assertSame('complete', file_get_contents($uri));
     }
   }
 

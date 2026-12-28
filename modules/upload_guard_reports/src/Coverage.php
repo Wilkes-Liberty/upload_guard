@@ -61,15 +61,54 @@ final class Coverage extends ControllerBase {
       $rows[] = [$label, $this->moduleHandler()->moduleExists($module) ? $this->t('Enabled') : $this->t('Off')];
     }
     $build['readiness'] = [
-      '#markup' => $this->t('This page does not contact scanners. For a live check, use Reports → Status report or run drush upload-guard:status.'),
+      '#type' => 'container',
+      '#attributes' => [
+        'role' => 'status',
+        'aria-live' => 'polite',
+      ],
+      'intro' => [
+        '#markup' => '<p>' . $this->t('This page does not contact scanners. For a live check, use Reports → Status report or run drush upload-guard:status.') . '</p>',
+      ],
     ];
+    if ($this->state()->get('upload_guard.ready') === FALSE) {
+      $build['readiness']['alert'] = [
+        '#markup' => '<p>' . $this->t('The last cron check reported that protection is unavailable. New uploads will be refused until scanners recover.') . '</p>',
+      ];
+    }
     $build['status'] = [
       '#type' => 'table',
       '#header' => [$this->t('Check'), $this->t('Current state')],
       '#rows' => $rows,
     ];
     $build['help'] = [
-      '#markup' => $this->t('An enabled module does not confirm a working destination. Run drush upload-guard:probe private on a test site with Verified Storage enabled. Test each upload and download route separately.'),
+      '#markup' => '<p>' . $this->t('An enabled module does not confirm a working destination. Run drush upload-guard:probe private on a test site with Verified Storage enabled. Test each upload and download route separately.') . '</p>',
+    ];
+    $build['gaps'] = [
+      '#type' => 'table',
+      '#caption' => $this->t('Writes this module does not intercept'),
+      '#header' => [$this->t('Entry point'), $this->t('Review')],
+      '#rows' => [
+        [
+          $this->t('PHP filesystem functions'),
+          $this->t('Use the verified writer for untrusted bytes.'),
+        ],
+        [
+          $this->t('Shell jobs and storage SDKs'),
+          $this->t('Restrict credentials and publish through Drupal.'),
+        ],
+        [
+          $this->t('Presigned browser uploads'),
+          $this->t('Keep those destinations private until a verified import.'),
+        ],
+        [
+          $this->t('Direct Flysystem writes'),
+          $this->t('The Flysystem adapter imports only through its service.'),
+        ],
+        [
+          $this->t('Custom download controllers'),
+          $this->t('Private Downloads covers core private routes only.'),
+        ],
+      ],
     ];
     $fields = [];
     foreach ($this->entityTypeManager()->getStorage('field_config')->loadMultiple() as $field) {
@@ -89,7 +128,11 @@ final class Coverage extends ControllerBase {
       '#rows' => $fields,
       '#empty' => $this->t('No configurable file or image fields found.'),
     ];
-    $build['#cache']['max-age'] = 0;
+    $build['#cache'] = [
+      'max-age' => 0,
+      'contexts' => ['user.permissions', 'languages:language_interface'],
+      'tags' => ['config:field_storage_config_list'],
+    ];
     return $build;
   }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\upload_guard\Kernel;
 
 use Drupal\clamav\Scanner;
+use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\file\Entity\File;
 use Drupal\file\FileInterface;
 use Drupal\file\Validation\FileValidationEvent;
@@ -180,6 +181,110 @@ final class UploadGuardTest extends GuardTestBase {
     $this->assertTrue($policy->ready());
     $this->setSetting('upload_guard', []);
     $this->assertFalse($policy->ready());
+  }
+
+  /**
+   * A disabled scanner refuses uploads without invoking a scan.
+   */
+  public function testDisabledScanner(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $scanner = $this->createMock(Scanner::class);
+    $scanner->method('isEnabled')->willReturn(FALSE);
+    $scanner->method('allowUncheckedFiles')->willReturn(FALSE);
+    $scanner->expects($this->never())->method('scan');
+    $this->container->set('clamav', $scanner);
+    $policy = $this->container->get('upload_guard.policy');
+    $this->assertFalse($policy->ready());
+    $this->assertSame(['clamav' => 'disabled'], $policy->health());
+    $message = $policy->inspect(File::create(['uri' => $path]));
+    $this->assertSame('File uploads are temporarily unavailable. Try again later.', $message);
+  }
+
+  /**
+   * A scanner exception is an outage, not a clean result.
+   */
+  public function testUnreachableScanner(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $scanner = $this->createMock(Scanner::class);
+    $scanner->method('isEnabled')->willThrowException(new \RuntimeException('socket'));
+    $scanner->expects($this->never())->method('scan');
+    $this->container->set('clamav', $scanner);
+    $policy = $this->container->get('upload_guard.policy');
+    $this->assertSame(['clamav' => 'unavailable'], $policy->health());
+    $message = $policy->inspect(File::create(['uri' => $path]));
+    $this->assertSame('File uploads are temporarily unavailable. Try again later.', $message);
+    $this->assertStringNotContainsString('socket', $message);
+  }
+
+  /**
+   * An interrupted scan and an unchecked result stay refused.
+   */
+  public function testIncompleteScanNeverClean(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path]);
+    $calls = 0;
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturnCallback(
+      static function () use (&$calls): int {
+        $calls++;
+        if ($calls === 1) {
+          throw new \RuntimeException('daemon reset');
+        }
+        return Scanner::FILE_IS_UNCHECKED;
+      },
+    );
+    $policy = $this->container->get('upload_guard.policy');
+    $first = $policy->inspect($file);
+    $second = $policy->inspect($file);
+    $this->assertSame('The file could not be inspected. Try again later.', $first);
+    $this->assertStringContainsString('did not pass the security check', $second);
+    $this->assertStringNotContainsString('daemon reset', $first);
+    $this->assertStringNotContainsString($path, $first . $second);
+  }
+
+  /**
+   * Occupied scan slots refuse additional work without scanning.
+   */
+  public function testBusySlot(): void {
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'max_concurrent_scans' => 1,
+    ]);
+    $path = 'temporary://busy.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path]);
+    $this->scanner()->expects($this->never())->method('scan');
+    $lock = $this->createMock(LockBackendInterface::class);
+    $lock->method('acquire')->willReturn(FALSE);
+    $this->container->set('lock', $lock);
+    $message = $this->container->get('upload_guard.policy')->inspect($file);
+    $this->assertSame('File uploads are busy. Try again in a moment.', $message);
+  }
+
+  /**
+   * Identical bytes and renamed replacements each require a fresh scan.
+   */
+  public function testVerdictsFollowContent(): void {
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'signature_max_age_hours' => 48,
+    ]);
+    $scanner = $this->scanner(2 * 3600);
+    $scanner->expects($this->exactly(3))->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $policy = $this->container->get('upload_guard.policy');
+    foreach (['temporary://one.txt', 'temporary://two.txt'] as $uri) {
+      file_put_contents($uri, 'same');
+      $this->assertNull($policy->inspect(File::create(['uri' => $uri])));
+    }
+    file_put_contents('temporary://one.txt', 'other');
+    $this->assertNull($policy->inspect(File::create(['uri' => 'temporary://one.txt'])));
+    $this->setSetting('upload_guard', [
+      'maximum_bytes' => 32,
+      'signature_max_age_hours' => 1,
+    ]);
+    $this->assertNotNull($policy->inspect(File::create(['uri' => 'temporary://one.txt'])));
   }
 
   /**

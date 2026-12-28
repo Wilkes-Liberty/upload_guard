@@ -100,4 +100,30 @@ final class DeliveryTest extends DeliveryTestBase {
     $this->respond($download);
   }
 
+  /**
+   * File Gate authorization failures stay 403 and omit storage locations.
+   */
+  public function testAuthorizationDistinctFromScanFailure(): void {
+    $file = $this->createAsset();
+    $this->scanner()->expects($this->exactly(3))->method('scan')->willReturn(
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_CLEAN,
+      Scanner::FILE_IS_UNCHECKED,
+    );
+    $download = $this->download($file);
+    $ok = $this->respond($download);
+    $this->assertInstanceOf(BinaryFileResponse::class, $ok);
+    $denied = $this->respond($download, new Response('Forbidden', 403));
+    $this->assertSame(403, $denied->getStatusCode());
+    $this->assertSame('Forbidden', $denied->getContent());
+    $this->assertStringNotContainsString('private://', $denied->getContent());
+    $this->assertStringNotContainsString((string) $file->getFileUri(), $denied->getContent());
+
+    $outage = $this->respond($this->mint($file));
+    $this->assertSame(503, $outage->getStatusCode());
+    $this->assertSame(['error' => 'This file is unavailable for delivery.'], json_decode($outage->getContent(), TRUE));
+    $this->assertStringNotContainsString('private://', $outage->getContent());
+    $this->assertTrue($outage->headers->hasCacheControlDirective('no-store'));
+  }
+
 }

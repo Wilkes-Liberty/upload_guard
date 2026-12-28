@@ -73,11 +73,15 @@ The policy cannot interrupt a blocked socket. Each scan slot expires after
 ## Additional scanners
 
 The optional [Antivirus](https://www.drupal.org/project/antivirus) 2.x
-integration is experimental. I tested its registry API at a0ed775 using
-controlled scanner results. Evaluate the provider and its data handling
-before sending files to it. Enable antivirus_core and configure the scanner
-entities and their provider modules. Leave the main Antivirus validation
-module off to avoid competing validators.
+integration is experimental. Kernel tests exercise its registry API at
+a0ed775 with controlled scanner results, including disabled, unavailable,
+unknown, unchecked and infected outcomes. Those doubles are not a live
+provider qualification. Evaluate the provider, its data handling and its
+timeouts before sending files to it. Enable antivirus_core and configure
+the scanner entities and their provider modules. Leave the main Antivirus
+validation module off to avoid competing validators. Clearing the
+`scanners` setting restores the default ClamAV selection. Removing
+antivirus_core while a registry ID remains selected fails closed.
 
 In settings.php, list the required scanner entity IDs with the
 `antivirus:` prefix. For example, to require the default scanner plus an
@@ -417,11 +421,14 @@ copy. Recipes add no permissions or new content types.
 php core/scripts/drupal recipe modules/contrib/upload_guard/recipes/private
 ~~~
 
-Replace private with media, webform or api for the other recipes. Webform
-requires the [Webform project](https://www.drupal.org/project/webform). The api recipe enables JSON:API, which can
-expose additional routes. Review entity access before use. Apply only the
-recipe you need. Test a clean upload, a refused sample and scanner outage
-through the actual form or endpoint before accepting traffic.
+Replace private with media, webform, api or coverage for the other recipes.
+Webform requires the [Webform project](https://www.drupal.org/project/webform). The api recipe enables JSON:API, which can
+expose additional routes. Review entity access before use. The media, api
+and webform recipes enable validation and the coverage report. They do not
+enable Verified Storage or Private Downloads. Apply only the
+recipe you need. Recipes grant no permissions. Test a clean upload, a refused sample and scanner outage
+through the actual form or endpoint before accepting traffic. The coverage
+recipe only enables the operator report.
 
 ## Testing
 

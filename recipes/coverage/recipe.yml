@@ -1,0 +1,5 @@
+name: 'Upload Guard coverage report'
+description: 'Enable the operator coverage report. Grant the coverage permission only to trusted operators after applying this recipe.'
+type: 'Security'
+install:
+  - upload_guard_reports
