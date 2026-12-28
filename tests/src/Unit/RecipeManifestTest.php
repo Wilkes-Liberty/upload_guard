@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Checks packaged recipes independently of a live site apply.
+ * Checks which modules each packaged recipe explicitly installs.
  *
  * @group upload_guard
  */
@@ -17,39 +17,35 @@ use Symfony\Component\Yaml\Yaml;
 final class RecipeManifestTest extends UnitTestCase {
 
   /**
-   * Each recipe names existing modules and does not grant roles or permissions.
+   * Every recipe enables validation and reporting without granting access.
    */
   public function testRecipesRemainIndependent(): void {
     $root = dirname(__DIR__, 3);
     $recipes = [];
-    foreach (scandir($root . '/recipes') as $name) {
-      if ($name === '.' || $name === '..') {
-        continue;
-      }
-      $file = $root . '/recipes/' . $name . '/recipe.yml';
+    // Drupal scaffolding can add a README.txt alongside recipe directories.
+    foreach (glob($root . '/recipes/*', GLOB_ONLYDIR) as $directory) {
+      $file = $directory . '/recipe.yml';
       $this->assertFileExists($file);
-      $recipes[$name] = Yaml::parseFile($file);
+      $recipes[basename($directory)] = Yaml::parseFile($file);
     }
-    $this->assertSame(['api', 'coverage', 'media', 'private', 'webform'], array_keys($recipes));
-    $modules = [];
+    $base = ['upload_guard', 'upload_guard_reports'];
+    $expected = [
+      'api' => ['jsonapi', ...$base],
+      'coverage' => $base,
+      'media' => ['media', ...$base],
+      'private' => [
+        'upload_guard',
+        'upload_guard_storage',
+        'upload_guard_downloads',
+        'upload_guard_reports',
+      ],
+      'webform' => ['webform', ...$base],
+    ];
+    $this->assertSame(array_keys($expected), array_keys($recipes));
     foreach ($recipes as $name => $recipe) {
       $this->assertArrayNotHasKey('config', $recipe, $name);
       $this->assertArrayNotHasKey('permissions', $recipe, $name);
-      $this->assertIsList($recipe['install']);
-      foreach ($recipe['install'] as $module) {
-        $modules[$module] = TRUE;
-        $this->assertDoesNotMatchRegularExpression('/grant|role/i', $module);
-      }
-    }
-    $this->assertArrayHasKey('upload_guard_reports', $modules);
-    $this->assertArrayNotHasKey('upload_guard_mcp', $modules);
-    $this->assertArrayNotHasKey('upload_guard_audit_chain', $modules);
-    $this->assertContains('upload_guard_storage', $recipes['private']['install']);
-    $this->assertNotContains('upload_guard_storage', $recipes['media']['install']);
-    $this->assertNotContains('upload_guard_storage', $recipes['api']['install']);
-    $this->assertNotContains('upload_guard_storage', $recipes['webform']['install']);
-    foreach (['media', 'jsonapi', 'webform', 'upload_guard_storage', 'upload_guard_downloads', 'upload_guard_reports'] as $module) {
-      $this->assertTrue(isset($modules[$module]), $module);
+      $this->assertSame($expected[$name], $recipe['install'], $name);
     }
   }
 

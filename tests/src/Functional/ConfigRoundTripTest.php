@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Exports, reimports and uninstalls Upload Guard without leftover state.
+ * Checks a configuration round trip and removes Upload Guard cleanly.
  *
  * @group upload_guard
  */

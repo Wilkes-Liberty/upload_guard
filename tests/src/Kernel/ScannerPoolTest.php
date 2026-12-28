@@ -52,7 +52,9 @@ final class ScannerPoolTest extends GuardTestBase {
     $this->container->set('antivirus_core.scanners', new ScannersList($entities));
     $reader = $this->container->get(Status::class);
     $this->assertSame(['clamav' => 'missing'], $reader->report()['scanner_checks']);
-    foreach ([[], ['antivirus:missing'], ['antivirus:one', 'antivirus:one'], ['unknown']] as $ids) {
+    $this->setSetting('upload_guard', ['maximum_bytes' => 32, 'scanners' => []]);
+    $this->assertSame(['configuration' => 'invalid_selection'], $reader->report()['scanner_checks']);
+    foreach ([['antivirus:missing'], ['antivirus:one', 'antivirus:one'], ['unknown']] as $ids) {
       $this->setSetting('upload_guard', ['maximum_bytes' => 32, 'scanners' => $ids]);
       $this->assertFalse($reader->report()['ready']);
     }

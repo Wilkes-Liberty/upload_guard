@@ -1,7 +1,8 @@
-name: 'Upload Guard for Private documents'
-description: 'Enable inspection and reporting for Private documents. Configure the scanner before use.'
+name: 'Upload Guard for private documents'
+description: 'Configure a scanner and byte limit before applying this recipe. It enables upload validation, verified storage, private downloads and the coverage report.'
 type: 'Security'
 install:
+  - upload_guard
   - upload_guard_storage
   - upload_guard_downloads
   - upload_guard_reports

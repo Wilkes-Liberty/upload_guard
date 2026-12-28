@@ -1,32 +1,34 @@
 # Upload Guard changes
 
-## 1.0.0-rc1 (candidate)
+## 1.0.0-beta1
 
-Local ClamAV unix-socket scans, quarantine crash recovery, recipe apply,
-Webform UI, Claro Tour coverage and Antivirus 2.x adapter checks are now
-exercised against real packages and a local clamd. Signature freshness can
-read a configured CVD directory when the daemon VERSION command is disabled.
-A held quarantine lock delays the queue item instead of dropping it.
+When the [ClamAV](https://www.drupal.org/project/clamav) daemon disables
+its `VERSION` command, Upload Guard can read signature dates from a local
+database directory. See the
+[ClamAV settings](README.md#default-clamav-policy). If another worker
+holds the quarantine lock, the queue retries the item later.
 
-This candidate is not a stable tag. Target S3 IAM, live Drupal MCP Connector
-sessions, production CDN hosts and Drupal.org packaging remain external.
-See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+The coverage report lists writes this module does not intercept and
+flags failures from the last cron check without contacting scanners.
+The optional [Tour](https://www.drupal.org/project/tour) explains scan
+limits. The [coverage recipe](README.md#recipes) enables both upload
+validation and reporting. Configure a scanner and byte limit before
+applying it.
 
-Rebuild Drupal caches after updating. No new permissions are granted.
+Tests cover unavailable scanners, busy scan slots, verdicts tied to file
+contents, public storage and Flysystem collisions. They also distinguish
+[File Gate](https://www.drupal.org/project/file_gate)
+access denials from scan failures.
 
-## 1.0.0-beta1 (candidate)
+The new tests can exercise a local ClamAV daemon, the
+[Antivirus](https://www.drupal.org/project/antivirus) adapter,
+[Webform](https://www.drupal.org/project/webform) submissions and the
+coverage tour in Claro. They also check recipe installation and recovery
+after an interrupted quarantine job.
 
-The coverage report lists writes this module does not intercept and announces
-an unavailable last cron result without contacting scanners. An optional Tour
-and a coverage recipe are packaged. Kernel tests cover disabled and
-unreachable scanners, busy scan slots, content-bound verdicts, public
-publication, Flysystem collisions, File Gate authorization versus scan
-refusals, quarantine worker loss and recipe manifests.
-
-This candidate is not a stable tag. Live ClamAV daemons, target S3 IAM,
+Before a stable release, verify your scanners, S3 access policies,
 [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector)
-sessions, Webform UI, keyboard accessibility and Drupal.org packaging remain
-unperformed. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+sessions, delivery through your CDN, keyboard access and Drupal.org packaging. See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
 
 Rebuild Drupal caches after updating. No new permissions are granted.
 

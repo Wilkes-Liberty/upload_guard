@@ -7,6 +7,7 @@ namespace Drupal\Tests\upload_guard\Kernel;
 use Drupal\clamav\Scanner;
 use Drupal\Core\File\Exception\FileException;
 use Drupal\Core\File\Exception\FileWriteException;
+use Drupal\Core\KeyValueStore\KeyValueStoreExpirableInterface;
 use Drupal\file\Entity\File;
 use Drupal\upload_guard_downloads\PrivateDelivery;
 use Drupal\upload_guard_flysystem\FlysystemImport;
@@ -160,6 +161,7 @@ final class ExtensionsTest extends GuardTestBase {
     $id = $service->submit($stream);
     fclose($stream);
     $store = $this->container->get('keyvalue.expirable')->get('upload_guard_quarantine');
+    $this->assertInstanceOf(KeyValueStoreExpirableInterface::class, $store);
     $record = $store->get($id);
     $record['expires'] = 1;
     $store->setWithExpire($id, $record, 86400);
@@ -173,7 +175,7 @@ final class ExtensionsTest extends GuardTestBase {
   }
 
   /**
-   * Shows bounded limits and historical readiness without scanner traffic.
+   * Shows configured limits and historical readiness without scanner traffic.
    */
   public function testCoverage(): void {
     $scanner = $this->scanner();
@@ -194,6 +196,7 @@ final class ExtensionsTest extends GuardTestBase {
     foreach ($build['status']['#rows'] as [$label, $value]) {
       $rows[(string) $label] = (string) $value;
     }
+    $this->assertArrayNotHasKey('alert', $build['readiness']);
     $this->assertSame('No result recorded', $rows['Upload readiness at last cron check']);
     $this->assertSame('4096', $rows['Maximum file size in bytes']);
     $this->assertSame('168', $rows['Maximum ClamAV signature age in hours']);
@@ -217,7 +220,20 @@ final class ExtensionsTest extends GuardTestBase {
     $this->assertSame('Protection unavailable', (string) $unavailable['status']['#rows'][0][1]);
     $this->assertArrayHasKey('alert', $unavailable['readiness']);
     $this->container->get('state')->set('upload_guard.ready', TRUE);
-    $this->assertSame('Ready', (string) $controller->report()['status']['#rows'][0][1]);
+    $healthy = $controller->report();
+    $this->assertSame('Ready', (string) $healthy['status']['#rows'][0][1]);
+    $this->assertArrayNotHasKey('alert', $healthy['readiness']);
+  }
+
+  /**
+   * The report shows an oversized byte limit even though policy rejects it.
+   */
+  public function testInvalidByteLimit(): void {
+    $limit = 1073741825;
+    $this->setSetting('upload_guard', ['maximum_bytes' => $limit]);
+    $reader = $this->container->get(Status::class);
+    $this->assertSame($limit, $reader->coverage()['maximum_bytes']);
+    $this->assertSame(['configuration' => 'invalid_byte_limit'], $reader->report()['scanner_checks']);
   }
 
   /**
@@ -229,9 +245,16 @@ final class ExtensionsTest extends GuardTestBase {
       'maximum_bytes' => 32,
       'signature_max_age_hours' => 48,
     ]);
-    $this->container->get('state')->set('upload_guard.ready', TRUE);
     $reader = $this->container->get(Status::class);
     $this->assertTrue($reader->report()['ready']);
+    // A past failure can remain on record after readiness has recovered.
+    $this->container->get('state')->set('upload_guard.ready', FALSE);
+    $historical = Coverage::create($this->container)->report();
+    $alert = (string) $historical['readiness']['alert']['#markup'];
+    $this->assertStringContainsString('last cron check', $alert);
+    $this->assertStringContainsString('current', $alert);
+    $this->assertStringNotContainsString('will be refused', $alert);
+    $this->container->get('state')->set('upload_guard.ready', TRUE);
     $this->setSetting('upload_guard', [
       'maximum_bytes' => 32,
       'signature_max_age_hours' => 1,

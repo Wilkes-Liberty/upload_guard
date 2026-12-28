@@ -45,10 +45,6 @@ when a required one fails.
 1. Install drupal/upload_guard and drupal/clamav ^2.1. Enable clamav.
 2. Configure ClamAV to use a private TCP or Unix socket. Enable scanning,
    block unchecked files and run the daemon in UTC with signature updates.
-   On Debian and Ubuntu the daemon disables the VERSION command by default.
-   Either set `EnableVersionCommand true` in clamd.conf or set
-   `$settings['upload_guard']['clamav_database_directory']` to the CVD
-   directory so signature age can be read from daily.cvd.
 3. Set an explicit byte limit in settings.php. This example permits 32 MiB.
 
    ~~~php
@@ -59,6 +55,14 @@ when a required one fails.
       'maximum_seconds' => 60,
    ];
    ~~~
+
+   If the daemon disables the `VERSION` command, you can enable it with
+   `EnableVersionCommand true` in `clamd.conf`. To keep it disabled, set
+   `$settings['upload_guard']['clamav_database_directory']` to the
+   directory containing the daemon's signature databases. Drupal needs
+   read access. Upload Guard checks the daily database first, then the
+   main database. It skips symbolic links and blocks protected uploads
+   if it cannot establish signature freshness.
 
 4. Set daemon and socket timeouts below the application deadline. Match
    PHP upload and daemon stream, file and scan limits to the policy. Enable
@@ -79,14 +83,18 @@ The policy cannot interrupt a blocked socket. Each scan slot expires after
 The optional [Antivirus](https://www.drupal.org/project/antivirus) 2.x
 integration is experimental. Kernel tests exercise its registry API at
 a0ed775 with controlled scanner results, including disabled, unavailable,
-unknown, unchecked and infected outcomes. When a local clamd unix socket is
-available, a lab plugin also scans a clean file and the EICAR test string
-through that registry. Those checks are not a live provider qualification. Evaluate the provider, its data handling and its
-timeouts before sending files to it. Enable antivirus_core and configure
+unknown, unchecked and infected outcomes. With a local `clamd` Unix socket,
+a test plugin also scans a clean file and the EICAR test string through
+the registry. Check how your chosen provider handles files and timeouts
+before sending it any data. Enable `antivirus_core` and configure
 the scanner entities and their provider modules. Leave the main Antivirus
-validation module off to avoid competing validators. Clearing the
-`scanners` setting restores the default ClamAV selection. Removing
-antivirus_core while a registry ID remains selected fails closed.
+validation module off to avoid competing validators.
+
+To return to the default scanner, configure and enable ClamAV first.
+Then remove the `scanners` key from `$settings['upload_guard']` and run
+`drush upload-guard:status`. An empty array is an invalid selection and
+blocks protected uploads. Uninstalling `antivirus_core` while a registry
+ID is still selected also blocks those uploads.
 
 In settings.php, list the required scanner entity IDs with the
 `antivirus:` prefix. For example, to require the default scanner plus an
@@ -129,7 +137,8 @@ and keeps its scanner service. Otherwise Upload Guard registers its own subscrib
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
 The module adds no roles or permissions. Existing attachments can be edited
-without rescanning them. Disabling the module restores ClamAV's subscriber.
+without rescanning them. Uninstalling Upload Guard restores ClamAV's
+validation subscriber if ClamAV remains enabled.
 
 Upload Guard copies local input into a restricted temporary file outside
 the web root, scans that copy and compares both files before returning.
@@ -309,16 +318,19 @@ drain pending work before removing a queue worker.
 
 ### Coverage and diagnostics
 
-Give **View Upload Guard coverage** only to trusted operators. The report
-at /admin/reports/upload-guard shows the effective file size limit, ClamAV
+Enabling Upload Guard Reports also enables Upload Guard and its upload
+validator. Configure the scanner and byte limit first. Give **View Upload
+Guard coverage** only to trusted operators. The report at
+`/admin/reports/upload-guard` shows the configured byte limit, ClamAV
 signature age limit, concurrent scan slots and scan time limit. It lists
 field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain) rejection
 logger is enabled. Verify that events reach their destination separately.
 
-The page reads the last readiness result recorded by cron. Until cron runs
-it may have no result. It does not contact scanners or inspect user files.
-Check Reports → Status report for live scanner health. Test custom writes
-and direct download URLs separately.
+The page shows the last result recorded by cron. Until cron runs, there
+may be no result. Scanner availability and settings can change between
+checks. Opening the report never contacts scanners or inspects user files.
+Use **Reports → Status report** for a live check. Test custom writes and
+direct download URLs separately.
 
 Run the read-only status command first. With Verified Storage enabled,
 the second command writes and removes one small random text file.
@@ -379,7 +391,8 @@ $id = $quarantine->submit($stream, $expectedBytes);
 $decision = $quarantine->status($id);
 ~~~
 
-Run cron or drush queue:run upload_guard_quarantine. Pending files cannot
+Run cron or `drush queue:run upload_guard_quarantine`. If another worker
+holds the lock, the queue delays the item for a later attempt. Pending files cannot
 be downloaded through the module. Only approved results include a private
 URI. The application must enforce ownership, validate the format, register
 approved files if needed and manage their retention. Withheld results
@@ -417,23 +430,38 @@ writes. Review upstream package advisories before choosing a provider.
 
 ### Recipes
 
-On Drupal versions supporting recipes, run from the Drupal web root.
-Install dependencies with Composer first. Configure the scanner and limits
-before applying a recipe. Review the modules it enables on a disposable
-copy. Recipes add no permissions or new content types.
+Every recipe enables Upload Guard and Upload Guard Reports, including
+`coverage`. This activates validation for new uploads across the site.
+Configure the required scanners and set `maximum_bytes` first. Protected
+uploads fail if the byte limit is missing or invalid or if any required
+scanner is unavailable.
+
+Install the required packages with Composer. Choose one recipe and test
+it on a disposable copy of the site. The table lists the modules each
+recipe explicitly enables. Drupal also installs their dependencies.
+
+| Recipe | Modules | What to check |
+| --- | --- | --- |
+| `coverage` | `upload_guard`, `upload_guard_reports` | Check scanner readiness and grant report access only to trusted operators. |
+| `private` | `upload_guard`, `upload_guard_storage`, `upload_guard_downloads`, `upload_guard_reports` | Check verified writes and access to private downloads. |
+| `media` | `media`, `upload_guard`, `upload_guard_reports` | Test a Media upload. |
+| `webform` | `webform`, `upload_guard`, `upload_guard_reports` | Install [Webform](https://www.drupal.org/project/webform) first and test a file submission. |
+| `api` | `jsonapi`, `upload_guard`, `upload_guard_reports` | Review entity access before enabling the additional JSON:API routes. |
+
+From the Drupal web root, replace `private` with your chosen recipe.
+Use the command that matches your Drupal version.
 
 ~~~sh
+# Drupal 11.4 and later
+php core/scripts/dr recipe:apply modules/contrib/upload_guard/recipes/private
+
+# Earlier versions that support recipes
 php core/scripts/drupal recipe modules/contrib/upload_guard/recipes/private
 ~~~
 
-Replace private with media, webform, api or coverage for the other recipes.
-Webform requires the [Webform project](https://www.drupal.org/project/webform). The api recipe enables JSON:API, which can
-expose additional routes. Review entity access before use. The media, api
-and webform recipes enable validation and the coverage report. They do not
-enable Verified Storage or Private Downloads. Apply only the
-recipe you need. Recipes grant no permissions. Test a clean upload, a refused sample and scanner outage
-through the actual form or endpoint before accepting traffic. The coverage
-recipe only enables the operator report.
+The recipes grant no permissions. Check `drush upload-guard:status` after
+installation. Test a clean upload, a refused sample and a scanner outage
+through the actual form or endpoint before accepting traffic.
 
 ## Testing
 
@@ -443,12 +471,15 @@ and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With [Audit Chain](
 modules/upload_guard_audit_chain/tests/src. These tests use controlled
 scanner results, real Drupal validation events and [File Gate](https://www.drupal.org/project/file_gate) controllers.
 
-When a local clamd unix socket is available, kernel and functional tests
-scan a clean file and the EICAR test string through HTML forms, Media,
-JSON:API, Webform and the Antivirus 2.x adapter. Tests skip when the
-daemon, Webform, Tour or tmpfs mounts are absent. They do not substitute
-mocks for those live checks. Keyboard, 320px and Claro Tour coverage can
-be run with Playwright from tests/playwright against an installed site.
+With a local `clamd` Unix socket, kernel and functional tests scan a clean
+file and the EICAR test string through HTML forms, Media, JSON:API,
+[Webform](https://www.drupal.org/project/webform) and the
+[Antivirus](https://www.drupal.org/project/antivirus) 2.x adapter.
+Check skipped tests for missing dependencies, including the daemon,
+Webform, [Tour](https://www.drupal.org/project/tour) and a separate
+filesystem. Run the Playwright tests in `tests/playwright` against an
+installed site to check keyboard navigation, the 320px layout and the
+coverage tour in Claro.
 
 ## Optional audit logging and governed reads
 

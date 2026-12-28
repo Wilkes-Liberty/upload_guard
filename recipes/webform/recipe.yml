@@ -1,5 +1,5 @@
 name: 'Upload Guard for Webform uploads'
-description: 'Enable inspection and reporting for Webform uploads. Configure the scanner before use.'
+description: 'Configure a scanner and byte limit before applying this recipe. It enables Webform, upload validation and the coverage report.'
 type: 'Security'
 install:
   - webform

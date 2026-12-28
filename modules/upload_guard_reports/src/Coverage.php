@@ -32,7 +32,8 @@ final class Coverage extends ControllerBase {
    */
   public function report(): array {
     $report = $this->reader->coverage();
-    $lastCheck = match ($this->state()->get('upload_guard.ready')) {
+    $recorded = $this->state()->get('upload_guard.ready');
+    $lastCheck = match ($recorded) {
       TRUE => $this->t('Ready'),
       FALSE => $this->t('Protection unavailable'),
       default => $this->t('No result recorded'),
@@ -70,14 +71,14 @@ final class Coverage extends ControllerBase {
         '#markup' => '<p>' . $this->t('This page does not contact scanners. For a live check, use Reports → Status report or run drush upload-guard:status.') . '</p>',
       ],
     ];
-    if ($this->state()->get('upload_guard.ready') === FALSE) {
+    if ($recorded === FALSE) {
       $build['readiness']['alert'] = [
-        '#markup' => '<p>' . $this->t('The last cron check reported that protection is unavailable. New uploads will be refused until scanners recover.') . '</p>',
+        '#markup' => '<p>' . $this->t('Upload Guard failed its last cron check. Open Reports → Status report to check current readiness.') . '</p>',
       ];
     }
     $build['status'] = [
       '#type' => 'table',
-      '#header' => [$this->t('Check'), $this->t('Current state')],
+      '#header' => [$this->t('Check'), $this->t('Result')],
       '#rows' => $rows,
     ];
     $build['help'] = [

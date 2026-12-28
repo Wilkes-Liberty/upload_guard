@@ -50,7 +50,8 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
     $this->container->get('module_installer')->install(['tour']);
     $this->rebuildAll();
     $this->config('system.theme')->set('admin', 'claro')->save();
-    if ($this->container->get('module_handler')->moduleExists('block')) {
+    // Drupal 10 core offers Tour in the toolbar. Contrib also has a block.
+    if ($this->container->get('plugin.manager.block')->hasDefinition('tour_button_block')) {
       Block::create([
         'id' => 'ug_tour_button',
         'plugin' => 'tour_button_block',
@@ -79,6 +80,7 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
       'view upload guard coverage',
       'access tour',
       'access administration pages',
+      'access toolbar',
     ]);
     $this->drupalLogin($account);
     $this->drupalGet('/admin/reports/upload-guard');
@@ -88,7 +90,7 @@ final class CoverageTourTest extends UploadGuardFunctionalTestBase {
     $this->assertSession()->pageTextContains('PHP filesystem functions');
     $this->assertSession()->responseNotContains('private://');
     $this->assertSession()->responseNotContains('/var/lib/clamav');
-    $this->assertSession()->elementExists('css', '.js-tour-start-button, .js-tour-start-toolbar');
+    $this->assertSession()->elementExists('css', '.js-tour-start-button, .js-tour-start-toolbar, #toolbar-tab-tour button');
 
     $tour = $this->container->get('entity_type.manager')->getStorage('tour')->load('upload_guard_coverage');
     $this->assertNotNull($tour);

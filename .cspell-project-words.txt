@@ -3,6 +3,8 @@ Cerda
 EICAR
 clamav
 clamd
+INSTREAM
+unixsocket
 cvd
 tmpfs
 sendfile
@@ -28,3 +30,4 @@ vdisk
 vlength
 vlocal
 vstart
+ONLYDIR

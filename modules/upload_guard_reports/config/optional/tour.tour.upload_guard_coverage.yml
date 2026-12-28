@@ -25,7 +25,7 @@ tips:
     weight: 2
     position: auto
     selector: null
-    body: '<p>Size, signature age, concurrency and time limits come from server settings. Values outside the allowed ranges are clamped before they are displayed or enforced.</p>'
+    body: '<p>Set a maximum file size from 1 byte to 1 GiB. A missing or invalid size limit blocks new uploads. Upload Guard adjusts the ClamAV signature age, concurrent scan count and scan time limits to fit their allowed ranges.</p>'
   coverage_gaps:
     id: coverage_gaps
     plugin: text

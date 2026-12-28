@@ -6,6 +6,7 @@ namespace Drupal\Tests\upload_guard\Kernel;
 
 use Drupal\clamav\Config;
 use Drupal\clamav\Scanner;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\KernelTests\KernelTestBase;
 
 /**
@@ -59,7 +60,9 @@ trait ClamdTrait {
     if ($this instanceof KernelTestBase) {
       $this->setSetting('upload_guard', $values);
       $this->container->get('kernel')->rebuildContainer();
-      $this->container = $this->container->get('kernel')->getContainer();
+      $container = $this->container->get('kernel')->getContainer();
+      $this->assertInstanceOf(ContainerBuilder::class, $container);
+      $this->container = $container;
     }
     else {
       $this->writeSettings([

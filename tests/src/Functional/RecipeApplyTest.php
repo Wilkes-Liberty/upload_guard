@@ -31,9 +31,9 @@ final class RecipeApplyTest extends UploadGuardFunctionalTestBase {
     $root = dirname(__DIR__, 3);
     $expected = [
       'api' => ['jsonapi', 'upload_guard', 'upload_guard_reports'],
-      'coverage' => ['upload_guard_reports'],
+      'coverage' => ['upload_guard', 'upload_guard_reports'],
       'media' => ['media', 'upload_guard', 'upload_guard_reports'],
-      'private' => ['upload_guard_storage', 'upload_guard_downloads', 'upload_guard_reports'],
+      'private' => ['upload_guard', 'upload_guard_storage', 'upload_guard_downloads', 'upload_guard_reports'],
       'webform' => ['webform', 'upload_guard', 'upload_guard_reports'],
     ];
     foreach ($expected as $name => $modules) {

@@ -35,7 +35,7 @@ final class CrossDevicePublicationTest extends GuardTestBase {
    */
   protected function bootEnvironment(): void {
     parent::bootEnvironment();
-    $this->directory = sys_get_temp_dir() . '/xdev-' . bin2hex(random_bytes(12));
+    $this->directory = sys_get_temp_dir() . '/cross-device-' . bin2hex(random_bytes(12));
     mkdir($this->directory, 0700);
     mkdir($this->directory . '/public', 0700);
     mkdir($this->directory . '/private', 0700);

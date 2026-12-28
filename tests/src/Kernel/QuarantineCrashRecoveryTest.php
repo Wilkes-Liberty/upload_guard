@@ -35,11 +35,16 @@ final class QuarantineCrashRecoveryTest extends GuardTestBase {
   private string $directory;
 
   /**
+   * The queue item for which the simulated worker holds a lock.
+   */
+  private ?string $heldId = NULL;
+
+  /**
    * {@inheritdoc}
    */
   protected function bootEnvironment(): void {
     parent::bootEnvironment();
-    $this->directory = realpath(sys_get_temp_dir()) . '/qcrash-' . bin2hex(random_bytes(10));
+    $this->directory = realpath(sys_get_temp_dir()) . '/queue-recovery-' . bin2hex(random_bytes(10));
     mkdir($this->directory, 0700);
     mkdir($this->directory . '/private', 0700);
     mkdir($this->directory . '/pending', 0700);
@@ -67,13 +72,11 @@ final class QuarantineCrashRecoveryTest extends GuardTestBase {
       'maximum_seconds' => 1,
     ]);
     $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
-    $held = new \stdClass();
-    $held->id = NULL;
     $real = $this->container->get('lock');
     $lock = $this->createMock(LockBackendInterface::class);
     $lock->method('acquire')->willReturnCallback(
-      function (string $name, float $timeout = 30.0) use ($real, $held): bool {
-        if (is_string($held->id) && $name === 'upload_guard_quarantine' . $held->id) {
+      function (string $name, float $timeout = 30.0) use ($real): bool {
+        if ($this->heldId !== NULL && $name === 'upload_guard_quarantine' . $this->heldId) {
           return FALSE;
         }
         return $real->acquire($name, $timeout);
@@ -94,7 +97,7 @@ final class QuarantineCrashRecoveryTest extends GuardTestBase {
     $path = $this->directory . '/pending/upload-guard-' . $id;
     $this->assertFileExists($path);
 
-    $held->id = $id;
+    $this->heldId = $id;
     try {
       $service->process($id);
       $this->fail('A held inspection lock must delay the queue item.');
@@ -106,7 +109,7 @@ final class QuarantineCrashRecoveryTest extends GuardTestBase {
     $this->assertFileExists($path);
     $this->assertFileDoesNotExist($this->directory . '/private/upload-guard-approved/' . $id . '.bin');
 
-    $held->id = NULL;
+    $this->heldId = NULL;
     $service->process($id);
     $this->assertSame('approved', $service->status($id)['state']);
     $this->assertFileDoesNotExist($path);
