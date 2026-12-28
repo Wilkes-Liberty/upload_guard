@@ -2,6 +2,9 @@ ClamAV
 Cerda
 EICAR
 clamav
+clamd
+cvd
+tmpfs
 sendfile
 scannability
 rescanning

@@ -89,28 +89,97 @@ final class ScannerPool {
     if (!in_array($this->config->scan_mode(), [Config::MODE_DAEMON, Config::MODE_UNIX_SOCKET], TRUE)) {
       return 'unsupported_transport';
     }
+    $age = $this->signatureAge($hours);
+    return $age ?? 'invalid_signature_date';
+  }
+
+  /**
+   * Reads signature freshness from VERSION or a configured CVD directory.
+   *
+   * Debian and Ubuntu disable the VERSION command by default. Operators can
+   * point clamav_database_directory at the local CVD files instead.
+   */
+  private function signatureAge(int $hours): ?string {
     $version = $this->scanner->version();
-    if (!preg_match('~^ClamAV\s+[^/\s]+/\d+/(.+)$~D', trim($version), $matches)) {
-      return 'invalid_signature_date';
+    $stamp = $this->parseVersionDate($version);
+    if ($stamp === NULL && $this->versionCommandUnavailable($version)) {
+      $stamp = $this->parseCvdDate();
     }
-    // Run the daemon in UTC: its VERSION response does not contain a zone.
-    $date = \DateTimeImmutable::createFromFormat('!D M j H:i:s Y', $matches[1], new \DateTimeZone('UTC'));
-    $errors = \DateTimeImmutable::getLastErrors();
-    if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
-      return 'invalid_signature_date';
+    if ($stamp === NULL) {
+      return NULL;
     }
-    // PHP can silently advance a date to match an inconsistent weekday.
-    // Compare the parsed value with the daemon's space- or zero-padded day.
-    $stamp = preg_replace('/ +/', ' ', $matches[1]);
-    if ($stamp !== $date->format('D M j H:i:s Y') && $stamp !== $date->format('D M d H:i:s Y')) {
-      return 'invalid_signature_date';
-    }
-    $age = $this->time->getCurrentTime() - $date->getTimestamp();
+    $age = $this->time->getCurrentTime() - $stamp;
     return match (TRUE) {
       $age < -300 => 'future_signatures',
       $age > $hours * 3600 => 'stale_signatures',
       default => 'ready',
     };
+  }
+
+  /**
+   * Reports whether the daemon refused or omitted the VERSION command.
+   */
+  private function versionCommandUnavailable(mixed $version): bool {
+    if (!is_string($version) || trim($version) === '') {
+      return TRUE;
+    }
+    return (bool) preg_match('/COMMAND UNAVAILABLE/i', $version);
+  }
+
+  /**
+   * Parses a UTC date from a ClamAV VERSION reply.
+   */
+  private function parseVersionDate(?string $version): ?int {
+    if ($version === NULL || !preg_match('~^ClamAV\s+[^/\s]+/\d+/(.+)$~D', trim($version), $matches)) {
+      return NULL;
+    }
+    // Run the daemon in UTC: its VERSION response does not contain a zone.
+    $date = \DateTimeImmutable::createFromFormat('!D M j H:i:s Y', $matches[1], new \DateTimeZone('UTC'));
+    $errors = \DateTimeImmutable::getLastErrors();
+    if (!$date || ($errors && ($errors['warning_count'] || $errors['error_count']))) {
+      return NULL;
+    }
+    // PHP can silently advance a date to match an inconsistent weekday.
+    // Compare the parsed value with the daemon's space- or zero-padded day.
+    $stamp = preg_replace('/ +/', ' ', $matches[1]);
+    if ($stamp !== $date->format('D M j H:i:s Y') && $stamp !== $date->format('D M d H:i:s Y')) {
+      return NULL;
+    }
+    return $date->getTimestamp();
+  }
+
+  /**
+   * Reads the newest configured daily or main CVD header.
+   *
+   * Does not follow a symlink for the database directory.
+   */
+  private function parseCvdDate(): ?int {
+    $dir = Settings::get($this->settingsKey, [])['clamav_database_directory'] ?? NULL;
+    if (!is_string($dir) || $dir === '' || is_link($dir)) {
+      return NULL;
+    }
+    $root = realpath($dir);
+    if ($root === FALSE || !is_dir($root) || !is_readable($root)) {
+      return NULL;
+    }
+    foreach (['daily.cvd', 'daily.cld', 'main.cvd', 'main.cld'] as $name) {
+      $path = $root . DIRECTORY_SEPARATOR . $name;
+      if (is_link($path) || !is_file($path) || !is_readable($path) || realpath($path) !== $path) {
+        continue;
+      }
+      $header = file_get_contents($path, FALSE, NULL, 0, 512);
+      if (!is_string($header) || !preg_match('/^ClamAV-VDB:(\d{1,2} [A-Za-z]{3} \d{4} \d{2}-\d{2} [+-]\d{4}):/', $header, $matches)) {
+        continue;
+      }
+      foreach (['j M Y H-i O', 'd M Y H-i O'] as $format) {
+        $date = \DateTimeImmutable::createFromFormat('!' . $format, $matches[1]);
+        $errors = \DateTimeImmutable::getLastErrors();
+        if ($date && !($errors && ($errors['warning_count'] || $errors['error_count']))) {
+          return $date->getTimestamp();
+        }
+      }
+    }
+    return NULL;
   }
 
 }

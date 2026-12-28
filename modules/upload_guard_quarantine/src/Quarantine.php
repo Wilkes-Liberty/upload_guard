@@ -8,6 +8,7 @@ use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\Core\Lock\LockBackendInterface;
+use Drupal\Core\Queue\DelayedRequeueException;
 use Drupal\Core\Queue\QueueFactory;
 use Drupal\Core\Site\Settings;
 use Drupal\upload_guard\UploadPolicy;
@@ -91,8 +92,14 @@ final class Quarantine {
    * Processes one item. Duplicate deliveries cannot replace published files.
    */
   public function process(string $id): void {
-    if (!preg_match('/^[a-f0-9]{48}$/D', $id) || !$this->lock->acquire(self::QUEUE . $id, 3600)) {
+    if (!preg_match('/^[a-f0-9]{48}$/D', $id)) {
       return;
+    }
+    // Match the scan deadline so a crashed worker does not hold the item for
+    // an hour. Another worker must retry instead of deleting the queue job.
+    $lease = max(15, $this->policy->limits()['@seconds'] + 10);
+    if (!$this->lock->acquire(self::QUEUE . $id, $lease)) {
+      throw new DelayedRequeueException(min(30, $lease), 'Inspection already in progress.');
     }
     try {
       $store = $this->records->get(self::QUEUE);
