@@ -1,0 +1,18 @@
+services:
+  logger.channel.upload_guard_rescan:
+    parent: logger.channel_base
+    arguments: ['upload_guard_rescan']
+  Drupal\upload_guard_rescan\Rescan:
+    arguments:
+      - '@upload_guard.policy'
+      - '@upload_guard.scanners'
+      - '@entity_type.manager'
+      - '@queue'
+      - '@state'
+      - '@keyvalue'
+      - '@lock'
+      - '@file_system'
+      - '@datetime.time'
+      - '@config.factory'
+      - '@logger.channel.upload_guard_rescan'
+      - '@?upload_guard_audit_chain.delivery'

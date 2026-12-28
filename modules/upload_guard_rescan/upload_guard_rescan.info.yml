@@ -1,0 +1,8 @@
+name: Upload Guard Rescan
+description: Review existing files with the current scanners without changing them.
+type: module
+package: Security
+core_version_requirement: ^10.3 || ^11
+configure: upload_guard_rescan.report
+dependencies:
+  - upload_guard:upload_guard

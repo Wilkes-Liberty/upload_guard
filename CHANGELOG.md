@@ -1,5 +1,12 @@
 # Upload Guard changes
 
+## 1.x
+
+Optional Upload Guard Rescan reviews managed files that were stored before
+the scanner policy was enabled. Runs are report-only by default and resume
+from the last completed file ID. Quarantine is a separate Drush command and
+permission. A scanner outage is recorded as unchecked.
+
 ## 1.0.0-beta1
 
 When the [ClamAV](https://www.drupal.org/project/clamav) daemon disables

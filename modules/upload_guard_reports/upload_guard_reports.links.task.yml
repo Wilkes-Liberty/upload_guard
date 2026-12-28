@@ -1,0 +1,4 @@
+upload_guard_reports.coverage:
+  title: Coverage
+  route_name: upload_guard_reports.coverage
+  base_route: upload_guard_reports.coverage

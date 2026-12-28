@@ -1,0 +1,28 @@
+<?php
+
+/**
+ * @file
+ * Provides help for reviewing existing files without changing them.
+ */
+
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Url;
+
+/**
+ * Implements hook_help().
+ */
+function upload_guard_rescan_help($route_name, RouteMatchInterface $route_match): ?string {
+  if ($route_name !== 'help.page.upload_guard_rescan') {
+    return NULL;
+  }
+  $output = '<p>' . t('Upload Guard Rescan reviews files that were stored before Upload Guard was enabled. Each file uses the same scanners, size limit and signature freshness as new uploads.') . '</p>';
+  $output .= '<p>' . t('Runs are report-only by default. The report lists file ID, storage scheme, verdict, digest and scanner signature. It never includes paths or file contents. An interrupted run resumes at the last completed file ID.') . '</p>';
+  $output .= '<p>' . t('A scanner outage is recorded as unchecked, never clean. Moving rejected files requires the separate quarantine command and permission.') . '</p>';
+  $routes = \Drupal::service('router.route_provider')->getRoutesByNames(['upload_guard_rescan.report']);
+  if ($routes) {
+    $output .= '<p>' . t('Open <a href=":url">Upload Guard rescan</a> to view the last run.', [
+      ':url' => Url::fromRoute('upload_guard_rescan.report')->toString(),
+    ]) . '</p>';
+  }
+  return $output;
+}

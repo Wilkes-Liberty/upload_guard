@@ -9,6 +9,7 @@ cvd
 tmpfs
 sendfile
 scannability
+rescan
 rescanning
 fsfileservice
 updatedb
