@@ -53,7 +53,7 @@ final class ExtensionsTest extends GuardTestBase {
    */
   protected function bootEnvironment(): void {
     parent::bootEnvironment();
-    $this->directory = sys_get_temp_dir() . '/intake-' . bin2hex(random_bytes(10));
+    $this->directory = realpath(sys_get_temp_dir()) . '/intake-' . bin2hex(random_bytes(10));
     mkdir($this->directory, 0700);
     mkdir($this->directory . '/private', 0700);
     mkdir($this->directory . '/pending', 0700);
@@ -105,7 +105,7 @@ final class ExtensionsTest extends GuardTestBase {
     $queue = $this->container->get('queue')->get('upload_guard_quarantine', TRUE);
     $worker = $this->container->get('plugin.manager.queue_worker')->createInstance('upload_guard_quarantine');
     foreach (['approved', 'withheld'] as $state) {
-      $stream = fopen('php://temp', 'w+b');
+      $stream = tmpfile();
       fwrite($stream, 'original');
       rewind($stream);
       $id = $service->submit($stream);

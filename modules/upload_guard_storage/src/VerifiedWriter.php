@@ -148,8 +148,9 @@ final class VerifiedWriter {
           throw new FileWriteException('Cannot stage the stream.');
         }
         try {
+          // A completed file copy can leave EOF unset until the next read.
           $size = stream_copy_to_stream($data, $output, $maximum + 1);
-          if (!$size || $size > $maximum || ($expected !== NULL && $size !== $expected) || !feof($data) || !fflush($output)) {
+          if (!$size || $size > $maximum || ($expected !== NULL && $size !== $expected) || (fread($data, 1) !== '' || !feof($data)) || !fflush($output)) {
             throw new FileWriteException('The stream was incomplete or exceeded the limit.');
           }
         }

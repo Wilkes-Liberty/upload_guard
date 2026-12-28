@@ -47,7 +47,10 @@ final class PrivateDelivery implements EventSubscriberInterface {
     if (!$private || $original->getStatusCode() >= 400) {
       return;
     }
-    $event->setResponse($this->deliver($original, NULL, $request->isMethod('HEAD')));
+    // A private file access hook can bind delivery to a reviewed revision.
+    // Never read the expected digest from query parameters or client headers.
+    $expected = $request->attributes->get('_upload_guard_expected_sha256');
+    $event->setResponse($this->deliver($original, $expected, $request->isMethod('HEAD')));
   }
 
   /**
