@@ -12,6 +12,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Exercises the optional audit of post-authorization refusals.
+ *
+ * @group upload_guard
  */
 #[Group('upload_guard')]
 #[RunTestsInSeparateProcesses]
@@ -38,6 +40,8 @@ final class DeliveryAuditTest extends DeliveryTestBase {
 
   /**
    * Collects only this integration's records in append order.
+   *
+   * @phpstan-impure
    */
   private function records(): array {
     return $this->container->get('database')->select('audit_chain_log', 'a')

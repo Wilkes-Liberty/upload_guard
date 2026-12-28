@@ -16,6 +16,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Tests rejected file validation against the actual audit store.
+ *
+ * @group upload_guard
  */
 #[Group('upload_guard')]
 #[RunTestsInSeparateProcesses]
@@ -47,24 +49,33 @@ final class RejectionAuditTest extends KernelTestBase {
   }
 
   /**
+   * Reads the current audit rows after each validation.
+   *
+   * @phpstan-impure
+   */
+  private function records(): array {
+    return $this->container->get('database')->select('audit_chain_log', 'a')
+      ->fields('a')->execute()->fetchAll();
+  }
+
+  /**
    * Storage failures leave the original rejection intact.
    */
   public function testRejectedUpload(): void {
     $file = File::create(['uri' => 'temporary://confidential.txt', 'filename' => 'confidential.txt']);
     $validator = $this->container->get('file.validator');
     $database = $this->container->get('database');
-    $rows = static fn() => $database->select('audit_chain_log', 'a')->fields('a')->execute()->fetchAll();
 
     // Core validation rejects this extension before the scanner runs.
     $invalid = $validator->validate($file, ['FileExtension' => ['extensions' => 'png']]);
     self::assertNotEmpty($invalid);
-    self::assertSame([], $rows());
+    self::assertSame([], $this->records());
 
     // No scanner is installed. Upload Guard must deny an unchecked file.
     $denied = $validator->validate($file, []);
     self::assertCount(1, $denied);
     self::assertSame('upload_guard.rejected', $denied[0]->getCode());
-    $entries = $rows();
+    $entries = $this->records();
     self::assertCount(1, $entries);
     $entry = $entries[0];
     self::assertSame('upload_guard', $entry->channel);
@@ -83,7 +94,7 @@ final class RejectionAuditTest extends KernelTestBase {
     self::assertCount(1, $unavailable);
     self::assertSame($denied[0]->getCode(), $unavailable[0]->getCode());
     self::assertSame($denied[0]->getMessage(), $unavailable[0]->getMessage());
-    self::assertCount(1, $rows());
+    self::assertCount(1, $this->records());
   }
 
   /**

@@ -14,6 +14,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Exercises real File Gate grants, response checks and byte replacement.
+ *
+ * @group upload_guard
  */
 #[Group('upload_guard')]
 #[RunTestsInSeparateProcesses]

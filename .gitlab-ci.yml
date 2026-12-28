@@ -30,3 +30,44 @@ phpunit:
         test -f "$destination/file_gate.info.yml"
         mv tests/integration/DeliveryTest.php tests/src/Kernel/
       fi
+
+# Supply pinned sources to static analysis only. Keep the site independent
+# of optional providers and avoid executing provider installation scripts.
+phpstan:
+  before_script:
+    - |
+      cd "$DRUPAL_PROJECT_FOLDER"
+      types=$(mktemp -d)
+      cp phpstan.neon.dist phpstan.neon
+      printf '\n  scanDirectories:\n' >> phpstan.neon
+      scan_project() {
+        project=$1
+        revision=$2
+        dest="$types/$project"
+        git init --quiet "$dest"
+        git -C "$dest" fetch --quiet --depth=1 "https://git.drupalcode.org/project/$project.git" "$revision"
+        git -C "$dest" checkout --quiet --detach "$revision"
+        test -d "$dest/src"
+        for folder in "$dest"/src "$dest"/modules/*/src; do
+          if test -d "$folder"; then
+            printf '    - %s\n' "$folder" >> phpstan.neon
+          fi
+        done
+      }
+      scan_project audit_chain c33cc56d9e09a3b2f94d430011503b45f674c148
+      scan_project tool 24c8974d0c7d6a1a3c86bcdbf908ea2e7bc5266a
+      scan_project mcp_sentinel f39f857c8792e4146db8a11875e16cc93d51529c
+      # PHPUnit 9 discovers docblocks. Check the parallel PHPUnit 11 attributes too.
+      if test ! -d "$CI_PROJECT_DIR/vendor/phpunit/phpunit/src/Framework/Attributes"; then
+        curl -fsSL --retry 3 https://codeload.github.com/sebastianbergmann/phpunit/tar.gz/c14b3145a2fcfa5dd9b25ee999ce2ba5933adf6f -o "$types/tests.tar.gz"
+        mkdir "$types/tests"
+        tar xzf "$types/tests.tar.gz" --strip-components=1 -C "$types/tests"
+        printf '    - %s/tests/src/Framework/Attributes\n' "$types" >> phpstan.neon
+      fi
+      # The commands target Drush 13. Newer test runners may ship Drush 15.
+      if test ! -f "$CI_PROJECT_DIR/vendor/drush/drush/src/Commands/DrushCommands.php"; then
+        curl -fsSL --retry 3 https://codeload.github.com/drush-ops/drush/tar.gz/0218690d082b71e20343549515bbb3944cbc5939 -o "$types/drush.tar.gz"
+        mkdir "$types/drush"
+        tar xzf "$types/drush.tar.gz" --strip-components=1 -C "$types/drush"
+        printf '    - %s/drush/src\n' "$types" >> phpstan.neon
+      fi

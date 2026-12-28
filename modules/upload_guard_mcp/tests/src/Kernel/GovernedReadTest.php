@@ -15,6 +15,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Verifies catalog and invocation decisions for a non-admin account.
+ *
+ * @group upload_guard
  */
 #[Group('upload_guard')]
 #[RunTestsInSeparateProcesses]

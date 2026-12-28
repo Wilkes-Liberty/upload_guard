@@ -11,3 +11,17 @@ Flysystem
 flysystem
 jsonapi
 webform
+checkcons
+exfiltration
+gltf
+libzip
+opsys
+rdonly
+shapefile
+ustar
+vcomment
+vcount
+vdisk
+vlength
+vlocal
+vstart
