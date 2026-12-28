@@ -35,7 +35,9 @@ final class CrossDevicePublicationTest extends GuardTestBase {
    */
   protected function bootEnvironment(): void {
     parent::bootEnvironment();
-    $this->directory = sys_get_temp_dir() . '/cross-device-' . bin2hex(random_bytes(12));
+    // Keep the destination on a separate device without mounting as root.
+    $root = is_dir('/dev/shm') && is_writable('/dev/shm') ? '/dev/shm' : sys_get_temp_dir();
+    $this->directory = $root . '/cross-device-' . bin2hex(random_bytes(12));
     mkdir($this->directory, 0700);
     mkdir($this->directory . '/public', 0700);
     mkdir($this->directory . '/private', 0700);
@@ -55,10 +57,6 @@ final class CrossDevicePublicationTest extends GuardTestBase {
    * {@inheritdoc}
    */
   protected function tearDown(): void {
-    $private = $this->directory . '/private';
-    if (is_dir($private) && $this->isMountPoint($private)) {
-      exec('sudo -n umount ' . escapeshellarg($private) . ' 2>/dev/null');
-    }
     if (isset($this->directory)) {
       $this->container->get('file_system')->deleteRecursive($this->directory);
     }
@@ -70,16 +68,17 @@ final class CrossDevicePublicationTest extends GuardTestBase {
    */
   public function testHttpUploadCrossDeviceRename(): void {
     $private = $this->directory . '/private';
-    exec('sudo -n mount -t tmpfs -o size=16m tmpfs ' . escapeshellarg($private) . ' 2>/dev/null', $output, $code);
-    if ($code !== 0 || !$this->isMountPoint($private)) {
-      $this->markTestSkipped('Cannot mount tmpfs for a cross-device publication check.');
+    if (stat($private)['dev'] === stat(sys_get_temp_dir())['dev']) {
+      $this->markTestSkipped('A second writable filesystem is required for cross-device publication.');
     }
-    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $this->scanner()->expects($this->exactly(2))->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
     $path = $this->directory . '/input';
     file_put_contents($path, 'remote');
     $handler = $this->container->get('file.upload_handler');
+    // Drupal 10 needs the legacy flag for streams without form validation.
+    $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     try {
-      $handler->handleFileUpload(new InputStreamUploadedFile('cross.txt', 'cross.txt', $path, 6), [], 'private://', FileExists::Replace);
+      $handler->handleFileUpload(new InputStreamUploadedFile('cross.txt', 'cross.txt', $path, 6), [], 'private://', FileExists::Replace, ...$legacy);
       $this->fail('A cross-device HTTP upload must be refused.');
     }
     catch (FileWriteException $e) {
@@ -95,15 +94,6 @@ final class CrossDevicePublicationTest extends GuardTestBase {
       $this->assertFileDoesNotExist($private . '/direct.txt');
       $this->assertStringNotContainsString($private, $e->getMessage());
     }
-  }
-
-  /**
-   * Reports whether the path is a mount point.
-   */
-  private function isMountPoint(string $path): bool {
-    $real = realpath($path);
-    $parent = realpath(dirname($path));
-    return $real && $parent && (stat($real)['dev'] !== stat($parent)['dev']);
   }
 
 }
