@@ -11,6 +11,7 @@ use Drupal\upload_guard_reports\Coverage;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\CssSelector\CssSelectorConverter;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -75,10 +76,29 @@ final class CoverageAccessTest extends GuardTestBase {
     $this->assertSame('upload_guard_reports.coverage', $data['routes'][0]['route_name']);
     $this->assertSame(['tour', 'upload_guard_reports'], $data['dependencies']['module']);
     $this->assertArrayNotHasKey('module', $data);
-    $this->assertNull($data['tips']['coverage_purpose']['selector']);
+    $this->assertSame('#upload-guard-coverage-readiness', $data['tips']['coverage_purpose']['selector']);
+    $this->assertSame('#upload-guard-coverage-limits', $data['tips']['coverage_limits']['selector']);
+    $this->assertSame('#upload-guard-coverage-gaps', $data['tips']['coverage_gaps']['selector']);
     $encoded = json_encode($data, JSON_THROW_ON_ERROR);
     $this->assertStringNotContainsString('private://', $encoded);
     $this->assertStringNotContainsString('/srv/', $encoded);
+    $this->scanner()->expects($this->never())->method('scan');
+    $this->installConfig(['user', 'upload_guard_reports']);
+    $allowed = $this->createUser(['view upload guard coverage']);
+    $this->container->get('current_user')->setAccount($allowed);
+    $build = Coverage::create($this->container)->report();
+    $html = (string) $this->container->get('renderer')->renderInIsolation($build);
+    $document = new \DOMDocument();
+    $this->assertTrue($document->loadHTML($html, LIBXML_NOERROR));
+    $xpath = new \DOMXPath($document);
+    $converter = new CssSelectorConverter();
+    foreach ($data['tips'] as $id => $tip) {
+      $this->assertIsString($tip['selector']);
+      $this->assertNotSame('', $tip['selector'], $id);
+      $nodes = $xpath->query($converter->toXPath($tip['selector']));
+      $this->assertNotFalse($nodes);
+      $this->assertGreaterThan(0, $nodes->length, sprintf('Selector %s for tip %s matched no markup in %s', $tip['selector'], $id, $html));
+    }
   }
 
 }
