@@ -1,7 +1,8 @@
 # Upload Guard
 
-I use Upload Guard to require an explicit clean result from every selected scanner for new files
-that pass through Drupal file validation. It supports Drupal 10.3 and 11.
+Upload Guard requires a clean result from every selected scanner when
+Drupal validates a new file. It supports Drupal 10.3 and later in the 10.x
+series and Drupal 11.
 The optional [File Gate](https://www.drupal.org/project/file_gate) integration runs on Drupal 11.4 or later within 11.x.
 
 ## Site builder walkthrough
@@ -12,10 +13,10 @@ access and verification. The instructions below also work without Help.
 
 ## Installation and upgrades
 
-**Sites using the default ClamAV 2.1 integration** must keep the scanner
+Sites using the default [ClamAV](https://www.drupal.org/project/clamav) 2.1 integration must keep the scanner
 package installed. Earlier versions pulled it in automatically. If the site
 does not already require it directly, add it to the root project before
-updating the lock file. I use these commands from the Composer project root.
+updating the lock file. Run these commands from the Composer project root.
 
     composer require 'drupal/clamav:^2.1' --no-update
     composer update drupal/upload_guard drupal/clamav --minimal-changes
@@ -28,8 +29,7 @@ verify the scanner module is enabled. For a registry-only site, retain the
 selected providers instead. If a previous update removed an enabled module,
 restore its package before bootstrapping Drupal.
 
-If Verified Storage is already enabled, this update extends enforcement to
-Drupal filesystem writes. Test imports, scheduled jobs and deployment writes
+Verified Storage also checks Drupal filesystem writes when enabled. Test imports, scheduled jobs and deployment writes
 in staging. Check size limits and destination schemes before rollout. Keep
 the previous lock file and configuration for rollback. There is no file
 migration or retroactive scan. Neither optional storage module is enabled
@@ -47,12 +47,14 @@ when a required one fails.
    block unchecked files and run the daemon in UTC with signature updates.
 3. Set an explicit byte limit in settings.php. This example permits 32 MiB.
 
-    $settings['upload_guard'] = [
+   ~~~php
+   $settings['upload_guard'] = [
       'maximum_bytes' => 32 * 1024 * 1024,
       'signature_max_age_hours' => 48,
       'max_concurrent_scans' => 2,
       'maximum_seconds' => 60,
-    ];
+   ];
+   ~~~
 
 4. Set daemon and socket timeouts below the application deadline. Match
    PHP upload and daemon stream, file and scan limits to the policy. Enable
@@ -92,35 +94,35 @@ timeout policies. Do not select a provider that cannot meet site policy.
 
 ## Check readiness
 
-With Drush 13, run **drush upload-guard:status**. I use the JSON result
-and exit code in deployment checks. Exit 0 means the scanner checks and limits
+With Drush 13, run `drush upload-guard:status`. Use the JSON result
+and exit code to check a deployment. Exit 0 means the scanner checks and limits
 passed and the expected validation subscriber is registered exactly once without
 a competing Antivirus file constraint.
 Exit 1 means a check failed. The report includes the effective limits and
-the scanner_checks map, verified_storage, s3fs_enabled and the optional delivery bridge
-status. It does not scan a file.
+the `scanner_checks` map, `verified_storage`, `s3fs_enabled` and
+`file_gate_enabled`. It does not scan a file.
 If validation is unavailable, check for a missing subscriber or an additional
 file constraint from Antivirus. The report leaves existing protections in
 place. It cannot detect every custom upload handler or direct write.
 
 Drupal cron logs readiness failures and recovery when the state changes.
-Reports → Status report explains each check. I use a clean upload and the
-EICAR test file in isolation to verify the complete path separately.
+Reports → Status report explains each check. Verify the complete upload
+path on an isolated site with a clean file and the EICAR test file.
 
 Trusted integrations can inject Drupal\upload_guard\Status and call report()
 to obtain the same fixed fields. Keep operational data restricted to trusted
-operators. The module registers no remote tools or public status endpoints.
+operators. The base module registers no remote tools or public status endpoints.
 
 ## Coverage
 
-With ClamAV enabled, I replace its validation subscriber and retain its
-scanner service. Otherwise Upload Guard registers its own subscriber.
+When ClamAV is enabled, Upload Guard replaces its validation subscriber
+and keeps its scanner service. Otherwise Upload Guard registers its own subscriber.
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
 The module adds no roles or permissions. Existing attachments can be edited
 without rescanning them. Disabling the module restores ClamAV's subscriber.
 
-The policy copies local input into a restricted temporary file outside
+Upload Guard copies local input into a restricted temporary file outside
 the web root, scans that copy and compares both files before returning.
 Keep temporary storage private, writable and sized for concurrent scans.
 Only an explicit clean verdict is accepted. Applications importing files can
@@ -137,12 +139,11 @@ denied. Install the PHP zip extension and configure protected PHP temporary
 storage outside served directories. For private S3FS use the S3FS bridge.
 Ordinary uploads do not invoke the package reader.
 
-I omit the digest for preview. The callback receives a map of relative
-names to local read-only paths and the archive SHA-256. I validate all data
-formats, references and geometry there. Keep only the digest and safe
+Omit the digest for a preview. The callback receives a map of relative
+names to local read-only paths and the archive SHA-256. Validate all data formats,
+references and geometry in the callback. Keep only the digest and safe
 summary for confirmation. Never serve or execute entries. Paths expire when
-the callback exits, including cancellation and failure. For confirmation
-I repeat authorization and inspection with the stored digest. The service
+the callback exits, including cancellation and failure. To confirm, repeat authorization and inspection with the stored digest. The service
 returns the callback result and throws on failure. The caller owns managed
 file retention, duplicate submission control and revision checks.
 
@@ -165,9 +166,9 @@ repository with local public, private or temporary storage. I tested forms,
 JSON:API and REST uploads to document Media fields, and managed imports and
 replacements through `file.repository` and its `writeData()` method.
 
-I retain a private hard link to the read-only scan snapshot, verify its
-digest at publication and publish with a hard link for new files or an
-atomic rename for explicit replacement. The upload handler keeps core's
+Verified Storage keeps a private hard link to the read-only scan snapshot
+and checks the digest again before publication. It publishes new files with
+a hard link and replaces existing files with an atomic rename. The upload handler keeps core's
 filename, validation, locking and collision decisions. Changes to the
 original after inspection cannot change the bytes published. Use explicit
 file destinations for imports. A refusal raises a file exception or returns
@@ -184,7 +185,7 @@ unsupported. Verify other service overrides before enabling it.
 
 The optional storage module decorates Drupal's file_system service. It
 checks saveData(), copy(), move() and moveUploadedFile(). Managed
-writeData() calls pass through this same service. I use explicit public,
+`writeData()` calls pass through the same service. Use explicit public,
 private, temporary or translations URIs. Drupal Locale downloads pass
 through the same scanner. Keep the local translation directory on the
 same filesystem as PHP temporary storage. Bare paths must resolve inside local
@@ -192,7 +193,7 @@ storage roots. A move removes its local source only after publication.
 
 For code using file_put_contents() or fwrite(), inject
 \Drupal\upload_guard_storage\VerifiedWriter and pass bytes or an open
-readable stream. For example, in a service with the writer injected I use
+readable stream. This example writes a stream to private storage.
 
     $uri = $this->writer->write($stream, 'private://imports/report.csv');
 
@@ -209,10 +210,10 @@ Use normal extension, MIME, authorization and executable content controls.
 
 ### S3 File System
 
-Install a supported patched drupal/s3fs release (at least 3.12) and an
+Install a supported [S3 File System](https://www.drupal.org/project/s3fs) release (at least 3.12) and an
 AWS SDK that supports PutObject checksums and IfNoneMatch. Check
 [SA-CONTRIB-2026-279](https://www.drupal.org/sa-contrib-2026-279).
-Configure S3 File System before enabling upload_guard_s3fs. I use
+Configure S3 File System before enabling `upload_guard_s3fs`.
 
     composer require 'drupal/s3fs:^3.12'
     drush en upload_guard_s3fs -y
@@ -264,7 +265,8 @@ reconstruct earlier file versions.
 
 [File Gate](https://www.drupal.org/project/file_gate) can record authorization before Upload Guard refuses a response.
 To audit those refusals, explicitly enable
-[Upload Guard [Audit Chain](https://www.drupal.org/project/audit_chain)](modules/upload_guard_audit_chain/README.md).
+the [Audit Chain](https://www.drupal.org/project/audit_chain) integration.
+See the [logging guide](modules/upload_guard_audit_chain/README.md).
 Compare the two channels by file ID, operation and time. Multiple requests
 for the same file can overlap. Neither log proves the client received bytes.
 
@@ -285,7 +287,7 @@ on a test site. No new role grants, existing file scans or bucket changes
 are automatic. Keep scanners running while disabling integrations and
 drain pending work before removing a queue worker.
 
-| Module | When I use it | What I verify |
+| Module | Use case | What to verify |
 | --- | --- | --- |
 | upload_guard_reports | Reports → Upload Guard coverage | Scan limits, validator conflicts, field destinations |
 | upload_guard_storage | Core uploads and Drupal writes | Same-device publication and a storage probe |
@@ -388,7 +390,7 @@ a trusted reader and authorize the source key in the application.
 $uri = $importer->fromMount($reader, 'incoming/report.pdf', 'private://report.pdf');
 ~~~
 
-On a site already using Drupal Flysystem, explicitly allow the source
+On a site already using [Drupal Flysystem](https://www.drupal.org/project/flysystem), explicitly allow the source
 scheme in settings.php and use the factory integration.
 
 ~~~php
@@ -416,7 +418,7 @@ php core/scripts/drupal recipe modules/contrib/upload_guard/recipes/private
 ~~~
 
 Replace private with media, webform or api for the other recipes. Webform
-requires the Webform project. The api recipe enables JSON:API, which can
+requires the [Webform project](https://www.drupal.org/project/webform). The api recipe enables JSON:API, which can
 expose additional routes. Review entity access before use. Apply only the
 recipe you need. Test a clean upload, a refused sample and scanner outage
 through the actual form or endpoint before accepting traffic.
@@ -424,27 +426,28 @@ through the actual form or endpoint before accepting traffic.
 ## Testing
 
 Run tests/src with Drupal PHPUnit. On Drupal 11.4+ with [File Gate](https://www.drupal.org/project/file_gate) 1.17.2
-and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With Audit
-Chain 1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
+and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With [Audit Chain](https://www.drupal.org/project/audit_chain)
+1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
 modules/upload_guard_audit_chain/tests/src. These tests use controlled
 scanner results, real Drupal validation events and [File Gate](https://www.drupal.org/project/file_gate) controllers.
+
+## Optional audit logging and governed reads
+
+Both integrations are off by default. Review permissions and privacy before
+enabling either one. Neither assigns permissions to roles.
+
+- Record rejected uploads and withheld [File Gate](https://www.drupal.org/project/file_gate)
+  responses with [Audit Chain](https://www.drupal.org/project/audit_chain).
+  The [logging guide](modules/upload_guard_audit_chain/README.md) explains
+  what each record contains and how to verify it.
+- Check current scanner readiness and validator wiring through the
+  [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector).
+  The [read-only tool](modules/upload_guard_mcp/README.md) requires
+  [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel), a verified
+  identity, explicit read permissions and a tool mapping for the site.
+
+## Maintainer
 
 Maintained by [Jeremy Michael Cerda](https://www.drupal.org/u/jmcerda)
 with [Wilkes & Liberty](https://wilkesliberty.com).
 [Issue queue](https://git.drupalcode.org/project/upload_guard/-/work_items).
-
-## Optional audit logging and governed reads
-
-The base module works without the [Drupal MCP Connector](https://www.npmjs.com/package/drupal-mcp-connector), [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel) or [Audit Chain](https://www.drupal.org/project/audit_chain).
-Both features below are off by default. Leave them disabled on sites that
-have no approval for the corresponding integration.
-
-- Use [Audit Chain](modules/upload_guard_audit_chain/README.md) to record rejected
-  new file validations and withheld [File Gate](https://www.drupal.org/project/file_gate) responses. This operates
-  within Drupal and works without MCP.
-- Use the [read-only MCP tool](modules/upload_guard_mcp/README.md) to check scanner and storage readiness.
-  Enable this only on approved sites with [MCP Sentinel](https://www.drupal.org/project/mcp_sentinel) governance, a
-  verified identity, explicit read permissions and a site-specific tool mapping.
-
-Neither feature grants roles automatically. Review the requirements and
-privacy settings for each feature separately before enabling it.

@@ -10,16 +10,15 @@ drush en upload_guard_audit_chain -y
 
 ## Rejected uploads
 
-The listener runs after Upload Guard. It appends one entry to channel
+After [Upload Guard](../../README.md) checks a new file, the listener adds one entry to the channel
 `upload_guard` with operation `validation_rejected` when a new file validation
 contains the code `upload_guard.rejected`. A refusal can mean that a scanner
 was unavailable. The entry alone cannot establish that malware was present.
 
 This entry contains no file metadata.
 Successful validations, ordinary field errors, existing file references,
-and access checks create no validation entries. Direct storage writes,
-private package inspections and other operations outside the file validation
-event are outside this integration. A retry that triggers a new rejected
+and access checks create no validation entries. The listener also skips direct storage writes and private package
+inspections because they bypass the file validation event. A retry that triggers a new rejected
 validation can produce another entry.
 
 ## Withheld File Gate responses
@@ -30,12 +29,10 @@ Guard then withholds. Enabling [Audit Chain](https://www.drupal.org/project/audi
 The channel is `upload_guard`. Look for `file_gate_mint_withheld` or
 `file_gate_download_withheld`. When the bridge resolves a file, it sends
 only the entity type `file` and internal numeric file ID. These correspond
-to the upstream [File Gate](https://www.drupal.org/project/file_gate) authorization record. An unresolvable response
-leaves both fields empty. [File Gate](https://www.drupal.org/project/file_gate) retains its own audit policy and fields.
+to the upstream [File Gate](https://www.drupal.org/project/file_gate) authorization record. If the bridge cannot identify the file, both fields stay empty. [File Gate](https://www.drupal.org/project/file_gate) retains its own audit policy and fields.
 
 The bridge adds no entry for a successful scan or an upstream refusal.
-It grants no access and cannot restore a consumed grant. Neither this
-integration nor [File Gate](https://www.drupal.org/project/file_gate)'s authorization log confirms receipt of bytes.
+It grants no access and cannot restore a consumed grant. Neither log confirms that the client received the file.
 
 ## Privacy and failure handling
 
@@ -46,7 +43,7 @@ when available. Review access, retention, signing keys, encryption and
 forwarding settings before enabling the module. The integration adds
 no permissions or public endpoints.
 
-If the audit append fails, the original rejection stands. The module attempts
+If logging fails, the original rejection stands. The module attempts
 to log a generic error on `upload_guard_audit_chain` for validation or
 `file_gate_upload_guard` for delivery.
 There is no retry queue. A surrounding database rollback can also remove an
