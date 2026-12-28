@@ -45,6 +45,10 @@ when a required one fails.
 1. Install drupal/upload_guard and drupal/clamav ^2.1. Enable clamav.
 2. Configure ClamAV to use a private TCP or Unix socket. Enable scanning,
    block unchecked files and run the daemon in UTC with signature updates.
+   On Debian and Ubuntu the daemon disables the VERSION command by default.
+   Either set `EnableVersionCommand true` in clamd.conf or set
+   `$settings['upload_guard']['clamav_database_directory']` to the CVD
+   directory so signature age can be read from daily.cvd.
 3. Set an explicit byte limit in settings.php. This example permits 32 MiB.
 
    ~~~php
@@ -75,8 +79,9 @@ The policy cannot interrupt a blocked socket. Each scan slot expires after
 The optional [Antivirus](https://www.drupal.org/project/antivirus) 2.x
 integration is experimental. Kernel tests exercise its registry API at
 a0ed775 with controlled scanner results, including disabled, unavailable,
-unknown, unchecked and infected outcomes. Those doubles are not a live
-provider qualification. Evaluate the provider, its data handling and its
+unknown, unchecked and infected outcomes. When a local clamd unix socket is
+available, a lab plugin also scans a clean file and the EICAR test string
+through that registry. Those checks are not a live provider qualification. Evaluate the provider, its data handling and its
 timeouts before sending files to it. Enable antivirus_core and configure
 the scanner entities and their provider modules. Leave the main Antivirus
 validation module off to avoid competing validators. Clearing the
@@ -437,6 +442,13 @@ and ClamAV 2.1, also run tests/integration/DeliveryTest.php. With [Audit Chain](
 1.14.2 installed, add tests/integration/DeliveryAuditTest.php and
 modules/upload_guard_audit_chain/tests/src. These tests use controlled
 scanner results, real Drupal validation events and [File Gate](https://www.drupal.org/project/file_gate) controllers.
+
+When a local clamd unix socket is available, kernel and functional tests
+scan a clean file and the EICAR test string through HTML forms, Media,
+JSON:API, Webform and the Antivirus 2.x adapter. Tests skip when the
+daemon, Webform, Tour or tmpfs mounts are absent. They do not substitute
+mocks for those live checks. Keyboard, 320px and Claro Tour coverage can
+be run with Playwright from tests/playwright against an installed site.
 
 ## Optional audit logging and governed reads
 

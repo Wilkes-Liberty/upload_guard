@@ -1,0 +1,8 @@
+name: 'Upload Guard test ClamAV plugin'
+type: module
+description: 'Lab plugin that scans through a local clamd socket via Antivirus 2.x.'
+package: Testing
+hidden: true
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - antivirus:antivirus_core

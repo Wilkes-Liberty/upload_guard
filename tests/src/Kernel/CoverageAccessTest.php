@@ -74,6 +74,8 @@ final class CoverageAccessTest extends GuardTestBase {
     $data = Yaml::parseFile($file);
     $this->assertSame('upload_guard_reports.coverage', $data['routes'][0]['route_name']);
     $this->assertSame(['tour', 'upload_guard_reports'], $data['dependencies']['module']);
+    $this->assertArrayNotHasKey('module', $data);
+    $this->assertNull($data['tips']['coverage_purpose']['selector']);
     $encoded = json_encode($data, JSON_THROW_ON_ERROR);
     $this->assertStringNotContainsString('private://', $encoded);
     $this->assertStringNotContainsString('/srv/', $encoded);

@@ -17,3 +17,17 @@ parameters:
       message: '#LegacyRequirementsHook#'
       path: upload_guard.install
       reportUnmatched: false
+    -
+      identifier: class.notFound
+      path: tests/src/Functional/WebformUploadTest.php
+      reportUnmatched: false
+    -
+      identifier: arguments.count
+      message: '#handleFileUpload#'
+      path: tests/src/Kernel/*
+      reportUnmatched: false
+    -
+      identifier: method.notFound
+      message: '#setWithExpire#'
+      path: tests/src/Kernel/ExtensionsTest.php
+      reportUnmatched: false

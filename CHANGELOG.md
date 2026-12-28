@@ -1,5 +1,19 @@
 # Upload Guard changes
 
+## 1.0.0-rc1 (candidate)
+
+Local ClamAV unix-socket scans, quarantine crash recovery, recipe apply,
+Webform UI, Claro Tour coverage and Antivirus 2.x adapter checks are now
+exercised against real packages and a local clamd. Signature freshness can
+read a configured CVD directory when the daemon VERSION command is disabled.
+A held quarantine lock delays the queue item instead of dropping it.
+
+This candidate is not a stable tag. Target S3 IAM, live Drupal MCP Connector
+sessions, production CDN hosts and Drupal.org packaging remain external.
+See [issue #8](https://git.drupalcode.org/project/upload_guard/-/work_items/8).
+
+Rebuild Drupal caches after updating. No new permissions are granted.
+
 ## 1.0.0-beta1 (candidate)
 
 The coverage report lists writes this module does not intercept and announces
