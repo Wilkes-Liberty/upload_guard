@@ -39,6 +39,10 @@ final class Inspect extends QueueWorkerBase implements ContainerFactoryPluginInt
    * {@inheritdoc}
    */
   public function processItem($data): void {
+    $runId = $this->rescan->progress()['run_id'];
+    if (!is_string($data) || $data === '' || $data !== $runId) {
+      return;
+    }
     $this->rescan->processBatch();
     if ($this->rescan->progress()['status'] === 'running') {
       $this->rescan->enqueue();

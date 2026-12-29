@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Drupal\Tests\upload_guard_rescan\Kernel;
 
 use Drupal\clamav\Scanner;
+use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Lock\LockBackendInterface;
+use Drupal\Core\Queue\DelayedRequeueException;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\file\Entity\File;
@@ -250,6 +253,100 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * A retry finishes a move that saved the URI and left the public copy.
+   */
+  public function testQuarantineRetryRemovesLeftoverPublicCopy(): void {
+    $rejected = $this->storeFile('bad.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $fid = (int) $rejected->id();
+    $directory = 'private://upload-guard-rescan';
+    $this->assertTrue($this->container->get('file_system')->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY));
+    $private = $directory . '/' . $fid . '.bin';
+    $this->assertTrue(copy((string) $rejected->getFileUri(), $private));
+    $this->assertTrue(chmod($this->directory . '/private/upload-guard-rescan/' . $fid . '.bin', 0400));
+    $rejected->setFileUri($private);
+    $rejected->save();
+    $store = $this->container->get('keyvalue')->get('upload_guard_rescan.verdicts');
+    $row = $store->get((string) $fid);
+    $this->assertIsArray($row);
+    $row['origin_uri'] = 'public://bad.com';
+    $store->set((string) $fid, $row);
+    $this->assertFileExists($this->directory . '/public/bad.com');
+
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(['quarantined' => 1, 'failed' => 0], $moved);
+    $this->assertFileDoesNotExist($this->directory . '/public/bad.com');
+    $this->assertFileExists($this->directory . '/private/upload-guard-rescan/' . $fid . '.bin');
+    $reloaded = File::load($fid);
+    $this->assertNotNull($reloaded);
+    $this->assertSame($private, $reloaded->getFileUri());
+    $stored = $this->rowFor($fid);
+    $this->assertTrue($stored['quarantined']);
+    $this->assertArrayNotHasKey('origin_uri', $stored);
+    $encoded = json_encode($this->rescan()->reports(), JSON_THROW_ON_ERROR);
+    $this->assertStringNotContainsString('origin_uri', $encoded);
+    $this->assertStringNotContainsString('public://', $encoded);
+    $this->assertStringNotContainsString('bad.com', $encoded);
+  }
+
+  /**
+   * A queue item from a discarded run does not scan the replacement run.
+   */
+  public function testStaleQueueItemLeavesCurrentRunUntouched(): void {
+    $this->storeFile('one.txt', 'one');
+    $this->storeFile('two.txt', 'two');
+    $this->storeFile('three.txt', 'three');
+    $this->contentBoundScanner();
+    $rescan = $this->rescan();
+    $rescan->start();
+    $stale = $rescan->progress()['run_id'];
+    $this->assertIsString($stale);
+    $rescan->start(TRUE);
+    $this->assertNotSame($stale, $rescan->progress()['run_id']);
+    $worker = Inspect::create($this->container, [], 'upload_guard_rescan', []);
+    $worker->processItem($stale);
+    $this->assertSame([], $rescan->reports());
+    $this->assertSame(0, $rescan->progress()['cursor']);
+    $this->assertSame('running', $rescan->progress()['status']);
+    $this->assertSame(0, array_sum($rescan->progress()['counts']));
+  }
+
+  /**
+   * A held run lock blocks reset and batch processing.
+   */
+  public function testHeldLockBlocksResetAndBatch(): void {
+    $this->storeFile('keep.txt', 'ok');
+    $this->contentBoundScanner();
+    $this->rescan()->start();
+    $this->assertSame(1, $this->rescan()->processBatch());
+    $this->assertCount(1, $this->rescan()->reports());
+    $runId = $this->rescan()->progress()['run_id'];
+
+    $lock = $this->createMock(LockBackendInterface::class);
+    $lock->method('acquire')->willReturn(FALSE);
+    $blocked = $this->rescanWithLock($lock);
+
+    try {
+      $blocked->start(TRUE);
+      $this->fail('Reset must refuse while another process holds the run lock.');
+    }
+    catch (\RuntimeException $e) {
+      $this->assertSame('Rescan already in progress.', $e->getMessage());
+    }
+    $this->assertSame($runId, $this->rescan()->progress()['run_id']);
+    $this->assertCount(1, $this->rescan()->reports());
+
+    try {
+      $blocked->processBatch();
+      $this->fail('A batch must retry while another process holds the run lock.');
+    }
+    catch (DelayedRequeueException) {
+    }
+    $this->assertCount(1, $this->rescan()->reports());
+  }
+
+  /**
    * The queue worker records a batch and enqueues the remainder.
    */
   public function testQueueWorkerBatchesByFileId(): void {
@@ -395,6 +492,25 @@ final class RescanTest extends GuardTestBase {
    */
   private function rescan(): Rescan {
     return $this->container->get(Rescan::class);
+  }
+
+  /**
+   * Builds a rescan service that uses the given lock backend.
+   */
+  private function rescanWithLock(LockBackendInterface $lock): Rescan {
+    return new Rescan(
+      $this->container->get('upload_guard.policy'),
+      $this->container->get('upload_guard.scanners'),
+      $this->container->get('entity_type.manager'),
+      $this->container->get('queue'),
+      $this->container->get('state'),
+      $this->container->get('keyvalue'),
+      $lock,
+      $this->container->get('file_system'),
+      $this->container->get('datetime.time'),
+      $this->container->get('config.factory'),
+      $this->container->get('logger.channel.upload_guard_rescan'),
+    );
   }
 
   /**

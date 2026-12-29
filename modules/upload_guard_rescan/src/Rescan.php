@@ -33,6 +33,8 @@ final class Rescan {
 
   private const STORE = 'upload_guard_rescan.verdicts';
 
+  private const LOCK = 'upload_guard_rescan.run';
+
   /**
    * Constructs the rescan service.
    */
@@ -55,28 +57,36 @@ final class Rescan {
    * Starts a new run or resumes an interrupted one and queues the next batch.
    */
   public function start(bool $reset = FALSE): array {
-    $progress = $this->progress();
-    if ($reset || ($progress['status'] ?? '') !== 'running') {
-      $this->verdicts()->deleteAll();
-      $this->queue()->deleteQueue();
-      $this->queue()->createQueue();
-      $progress = [
-        'run_id' => bin2hex(random_bytes(16)),
-        'status' => 'running',
-        'cursor' => 0,
-        'counts' => [
-          'clean' => 0,
-          'rejected' => 0,
-          'unchecked' => 0,
-        ],
-        'started' => $this->time->getCurrentTime(),
-        'finished' => NULL,
-      ];
-      $this->state->set(self::STATE, $progress);
-      $this->audit('rescan_started');
+    if (!$this->lock->acquire(self::LOCK, $this->lockLease())) {
+      throw new \RuntimeException('Rescan already in progress.');
     }
-    $this->enqueue();
-    return $this->sanitize($progress);
+    try {
+      $progress = $this->progress();
+      if ($reset || ($progress['status'] ?? '') !== 'running') {
+        $this->verdicts()->deleteAll();
+        $this->queue()->deleteQueue();
+        $this->queue()->createQueue();
+        $progress = [
+          'run_id' => bin2hex(random_bytes(16)),
+          'status' => 'running',
+          'cursor' => 0,
+          'counts' => [
+            'clean' => 0,
+            'rejected' => 0,
+            'unchecked' => 0,
+          ],
+          'started' => $this->time->getCurrentTime(),
+          'finished' => NULL,
+        ];
+        $this->state->set(self::STATE, $progress);
+        $this->audit('rescan_started');
+      }
+      $this->enqueue();
+      return $this->sanitize($progress);
+    }
+    finally {
+      $this->lock->release(self::LOCK);
+    }
   }
 
   /**
@@ -93,9 +103,9 @@ final class Rescan {
    * Inspects the next file ID batch. Returns how many files were recorded.
    */
   public function processBatch(): int {
-    $lease = max(15, $this->policy->limits()['@seconds'] + 10);
-    if (!$this->lock->acquire('upload_guard_rescan.run', $lease)) {
-      throw new DelayedRequeueException(min(30, $lease), 'Rescan already in progress.');
+    $lease = $this->lockLease();
+    if (!$this->lock->acquire(self::LOCK, $lease)) {
+      throw new DelayedRequeueException(min(30, (int) $lease), 'Rescan already in progress.');
     }
     try {
       $progress = $this->progress();
@@ -114,13 +124,16 @@ final class Rescan {
       }
       $processed = 0;
       foreach ($ids as $fid) {
+        if (!$this->lock->acquire(self::LOCK, $lease)) {
+          throw new DelayedRequeueException(min(30, (int) $lease), 'Rescan lock expired.');
+        }
         $this->record((int) $fid);
         $processed++;
       }
       return $processed;
     }
     finally {
-      $this->lock->release('upload_guard_rescan.run');
+      $this->lock->release(self::LOCK);
     }
   }
 
@@ -156,33 +169,43 @@ final class Rescan {
    * Moves rejected files to private storage. Report-only runs never call this.
    */
   public function quarantineRejected(): array {
-    $moved = 0;
-    $failed = 0;
-    foreach ($this->verdicts()->getAll() as $key => $row) {
-      $row = is_array($row) ? $row : [];
-      if (($row['verdict'] ?? '') !== 'rejected' || !empty($row['quarantined'])) {
-        continue;
-      }
-      $file = $this->files()->load((int) ($row['fid'] ?? 0));
-      if (!$file instanceof FileInterface) {
-        $failed++;
-        continue;
-      }
-      try {
-        $this->relocate($file);
-        $row['quarantined'] = TRUE;
-        $row['scheme'] = 'private';
-        $this->verdicts()->set((string) $key, $this->sanitizeRow($row));
-        $moved++;
-      }
-      catch (\Throwable) {
-        $failed++;
-      }
+    if (!$this->lock->acquire(self::LOCK, $this->lockLease())) {
+      throw new \RuntimeException('Rescan already in progress.');
     }
-    return [
-      'quarantined' => $moved,
-      'failed' => $failed,
-    ];
+    try {
+      $moved = 0;
+      $failed = 0;
+      foreach ($this->verdicts()->getAll() as $key => $row) {
+        $row = is_array($row) ? $row : [];
+        if (($row['verdict'] ?? '') !== 'rejected' || !empty($row['quarantined'])) {
+          continue;
+        }
+        $file = $this->files()->load((int) ($row['fid'] ?? 0));
+        if (!$file instanceof FileInterface) {
+          $failed++;
+          continue;
+        }
+        try {
+          $this->relocate($file, (string) $key, $row);
+          $row = $this->verdicts()->get((string) $key);
+          $row = is_array($row) ? $row : [];
+          $row['quarantined'] = TRUE;
+          $row['scheme'] = 'private';
+          $this->verdicts()->set((string) $key, $this->sanitizeRow($row));
+          $moved++;
+        }
+        catch (\Throwable) {
+          $failed++;
+        }
+      }
+      return [
+        'quarantined' => $moved,
+        'failed' => $failed,
+      ];
+    }
+    finally {
+      $this->lock->release(self::LOCK);
+    }
   }
 
   /**
@@ -270,13 +293,21 @@ final class Rescan {
 
   /**
    * Moves one rejected file to a private directory using native copy.
+   *
+   * The original URI is stored on the verdict row before the file entity
+   * changes, so a retry can finish a move that saved the new URI and then
+   * stopped before the public copy was removed.
    */
-  private function relocate(FileInterface $file): void {
-    $uri = (string) $file->getFileUri();
-    $source = $this->fileSystem->realpath($uri);
-    if (!$source || is_link($source) || !is_file($source)) {
+  private function relocate(FileInterface $file, string $key, array $row): void {
+    $destinationUri = 'private://upload-guard-rescan/' . (int) $file->id() . '.bin';
+    $currentUri = (string) $file->getFileUri();
+    $originUri = $currentUri !== $destinationUri ? $currentUri : $this->storedOrigin($row, $destinationUri);
+    if ($originUri === '' || str_contains($originUri, "\0")) {
       throw new \RuntimeException();
     }
+    $row['origin_uri'] = $originUri;
+    $this->verdicts()->set($key, $row);
+
     $directory = 'private://upload-guard-rescan';
     if (!$this->fileSystem->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY)) {
       throw new \RuntimeException();
@@ -285,22 +316,72 @@ final class Rescan {
     if (!$root) {
       throw new \RuntimeException();
     }
-    $name = (int) $file->id() . '.bin';
-    $destination = $root . DIRECTORY_SEPARATOR . $name;
-    if (!copy($source, $destination) || !chmod($destination, 0400)) {
+    $destination = $root . DIRECTORY_SEPARATOR . (int) $file->id() . '.bin';
+    $source = $this->localPath($originUri);
+    $alreadyMoved = $currentUri === $destinationUri;
+
+    if (!$alreadyMoved) {
+      if ($source === NULL) {
+        throw new \RuntimeException();
+      }
+      if (is_file($destination) && !is_link($destination)) {
+        chmod($destination, 0600);
+      }
+      if (!copy($source, $destination) || !chmod($destination, 0400)) {
+        throw new \RuntimeException();
+      }
+      $from = hash_file('sha256', $source);
+      $to = hash_file('sha256', $destination);
+      if (!$from || !$to || !hash_equals($from, $to)) {
+        chmod($destination, 0600);
+        unlink($destination);
+        throw new \RuntimeException();
+      }
+      $file->setFileUri($destinationUri);
+      $file->save();
+    }
+    elseif (!is_file($destination) || is_link($destination)) {
       throw new \RuntimeException();
     }
-    $from = hash_file('sha256', $source);
-    $to = hash_file('sha256', $destination);
-    if (!$from || !$to || !hash_equals($from, $to)) {
-      unlink($destination);
-      throw new \RuntimeException();
+
+    $leftover = $source ?? $this->fileSystem->realpath($originUri);
+    if (is_string($leftover) && $leftover !== '' && is_file($leftover) && !is_link($leftover)) {
+      $originReal = realpath($leftover);
+      $destinationReal = realpath($destination);
+      if (is_string($originReal) && is_string($destinationReal) && $originReal !== $destinationReal) {
+        unlink($leftover);
+      }
     }
-    $file->setFileUri($directory . '/' . $name);
-    $file->save();
-    if (realpath($source) !== realpath($destination) && is_file($source) && !is_link($source)) {
-      unlink($source);
+  }
+
+  /**
+   * Returns a stored origin URI that is not the quarantine destination.
+   */
+  private function storedOrigin(array $row, string $destinationUri): string {
+    $origin = isset($row['origin_uri']) && is_string($row['origin_uri']) ? $row['origin_uri'] : '';
+    if ($origin === '' || $origin === $destinationUri || str_contains($origin, "\0")) {
+      return '';
     }
+    return $origin;
+  }
+
+  /**
+   * Resolves a local regular file path, or NULL when the URI is unusable.
+   */
+  private function localPath(string $uri): ?string {
+    $path = $this->fileSystem->realpath($uri);
+    if (!is_string($path) || $path === '' || is_link($path) || !is_file($path)) {
+      return NULL;
+    }
+    return $path;
+  }
+
+  /**
+   * Returns a lock lifetime that covers every file in one batch.
+   */
+  private function lockLease(): float {
+    $seconds = $this->policy->limits()['@seconds'] + 10;
+    return (float) max(15, $this->batchSize() * $seconds);
   }
 
   /**

@@ -20,6 +20,8 @@ rewrite or delete files.
 
 An interrupted run keeps its file ID cursor. Run the command again without
 `--reset` to continue. `--reset` discards the cursor and previous verdicts.
+A reset or a new batch does not start while another process holds the run
+lock.
 
 A scanner outage is recorded as `unchecked`. Only an explicit clean scan is
 `clean`. The standard EICAR test file is `rejected`.
