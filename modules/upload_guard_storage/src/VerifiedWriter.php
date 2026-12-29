@@ -19,6 +19,16 @@ use Drupal\upload_guard\UploadPolicy;
 final class VerifiedWriter {
 
   /**
+   * Snapshot bound to the active upload-handler call.
+   */
+  private ?VerifiedSnapshot $pending = NULL;
+
+  /**
+   * Whether the bound upload may replace an existing destination.
+   */
+  private bool $replace = FALSE;
+
+  /**
    * Constructs the writer.
    */
   public function __construct(
@@ -27,6 +37,39 @@ final class VerifiedWriter {
     private readonly ?RemoteStorageInterface $remote,
     private readonly ?DecisionEmitter $emitter = NULL,
   ) {}
+
+  /**
+   * Associates a scan snapshot with filesystem writes for this request.
+   */
+  public function bindUpload(VerifiedSnapshot $snapshot, bool $replace): void {
+    if ($this->pending !== NULL) {
+      throw new FileWriteException('Nested uploads are not supported.');
+    }
+    $this->pending = $snapshot;
+    $this->replace = $replace;
+  }
+
+  /**
+   * Clears the in-flight upload snapshot after success or failure.
+   */
+  public function unbindUpload(): void {
+    $this->pending = NULL;
+    $this->replace = FALSE;
+  }
+
+  /**
+   * Publishes the bound scan snapshot instead of an unverified write.
+   *
+   * @return bool
+   *   TRUE when this write was the verified upload publication.
+   */
+  public function publishBoundUpload(string $uri): bool {
+    if ($this->pending === NULL || !$this->pending->isRetained()) {
+      return FALSE;
+    }
+    $this->pending->publish($this->fs, $uri, $this->replace, $this->remote);
+    return TRUE;
+  }
 
   /**
    * Publishes an upload already inspected during file validation.

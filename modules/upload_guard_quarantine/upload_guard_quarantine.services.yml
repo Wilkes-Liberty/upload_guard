@@ -1,3 +1,5 @@
 services:
   Drupal\upload_guard_quarantine\Quarantine:
     arguments: ['@upload_guard.policy', '@Drupal\upload_guard_storage\VerifiedWriter', '@queue', '@keyvalue.expirable', '@lock', '@datetime.time', '@file_system', '@Drupal\upload_guard\DecisionEmitter']
+  Drupal\upload_guard_quarantine\Hook\QuarantineHooks:
+    arguments: ['@Drupal\upload_guard_quarantine\Quarantine']

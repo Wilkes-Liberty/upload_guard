@@ -11,6 +11,13 @@ services:
     arguments: ['@upload_guard.policy', '@event_dispatcher', '@module_handler', '@entity_type.manager']
   Drupal\upload_guard\DecisionEmitter:
     arguments: ['@event_dispatcher']
+  Drupal\upload_guard\Hook\UploadGuardHooks:
+    arguments:
+      - '@Drupal\upload_guard\Status'
+      - '@upload_guard.policy'
+      - '@state'
+      - '@logger.factory'
+      - '@router.route_provider'
   upload_guard.package:
     class: Drupal\upload_guard\PackageInspector
     arguments: ['@upload_guard.policy', '@file_system', '@?upload_guard_storage.remote', '@Drupal\upload_guard\DecisionEmitter']

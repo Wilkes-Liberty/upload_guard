@@ -6,86 +6,136 @@ namespace Drupal\upload_guard_storage;
 
 use Drupal\Core\File\Exception\FileWriteException;
 use Drupal\Core\File\FileExists;
-use Drupal\file\Upload\FileUploadHandler;
 use Drupal\file\Upload\FileUploadResult;
-use Drupal\file\Upload\FormUploadedFile;
 use Drupal\file\Upload\UploadedFileInterface;
 use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
 
 /**
- * Publishes exactly the bytes accepted during core's validation phase.
+ * Decorates any upload handler and publishes only the inspected snapshot.
  */
-final class VerifiedUploadHandler extends FileUploadHandler {
+final class VerifiedUploadHandler {
 
   /**
-   * Shared upload protection service.
+   * Constructs the decorator around the previous upload handler.
+   *
+   * @param object $inner
+   *   The previous file.upload_handler implementation, of any class.
+   * @param \Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber $guard
+   *   Shared upload protection service.
+   * @param \Drupal\upload_guard_storage\VerifiedWriter $writer
+   *   Publishes the verified snapshot using the configured storage backend.
    */
-  private UploadValidationSubscriber $guard;
+  public function __construct(
+    private readonly object $inner,
+    private readonly UploadValidationSubscriber $guard,
+    private readonly VerifiedWriter $writer,
+  ) {}
 
   /**
-   * Publishes the verified snapshot using the configured storage backend.
-   */
-  private VerifiedWriter $writer;
-
-  /**
-   * Snapshot owned by the active handler call.
-   */
-  private ?VerifiedSnapshot $pending = NULL;
-
-  /**
-   * Whether the caller explicitly allows replacement.
-   */
-  private bool $replace = FALSE;
-
-  /**
-   * Injects the validation subscriber across core constructor versions.
-   */
-  public function setGuard(UploadValidationSubscriber $guard, VerifiedWriter $writer): void {
-    $this->guard = $guard;
-    $this->writer = $writer;
-  }
-
-  /**
-   * {@inheritdoc}
+   * Validates, then publishes the snapshot retained during that validation.
+   *
+   * @param \Drupal\file\Upload\UploadedFileInterface $uploadedFile
+   *   The uploaded file.
+   * @param array $validators
+   *   Validators passed through to the inner handler.
+   * @param string $destination
+   *   Destination directory URI.
+   * @param \Drupal\Core\File\FileExists|int $fileExists
+   *   Collision policy forwarded to the inner handler.
+   * @param bool $throw
+   *   Legacy Drupal 10 flag forwarded only when the caller supplies it.
+   *
+   * @return \Drupal\file\Upload\FileUploadResult
+   *   The inner handler result after a verified write or a validation refusal.
    */
   public function handleFileUpload(UploadedFileInterface $uploadedFile, array $validators = [], string $destination = 'temporary://', $fileExists = FileExists::Replace, bool $throw = TRUE): FileUploadResult {
-    if ($this->pending) {
-      throw new FileWriteException('Nested uploads are not supported.');
-    }
-    $this->pending = new VerifiedSnapshot();
-    $this->replace = $fileExists === FileExists::Replace || $fileExists === 1;
-    // Forward the legacy fifth parameter only when supplied on Drupal 10.
+    $snapshot = new VerifiedSnapshot();
+    $replace = $fileExists === FileExists::Replace || $fileExists === 1;
     $args = func_get_args();
+    $this->writer->bindUpload($snapshot, $replace);
     try {
-      return $this->guard->duringUpload(
+      $result = $this->guard->duringUpload(
         (string) $uploadedFile->getRealPath(),
-        $this->pending->retain(...),
-        fn() => parent::handleFileUpload(...$args),
+        $snapshot->retain(...),
+        fn(): FileUploadResult => $this->delegate($args),
       );
+      if (!$result instanceof FileUploadResult) {
+        throw new FileWriteException('The upload handler returned an unexpected result.');
+      }
+      if ($result->hasViolations()) {
+        return $result;
+      }
+      if ($snapshot->wasPublished()) {
+        return $result;
+      }
+      if ($snapshot->isRetained()) {
+        $this->writer->publish($snapshot, $this->destinationUri($result), TRUE);
+        return $result;
+      }
+      throw new FileWriteException('The upload was not verified.');
     }
     finally {
-      $this->pending->release();
-      $this->pending = NULL;
+      $snapshot->release();
+      $this->writer->unbindUpload();
     }
   }
 
   /**
-   * {@inheritdoc}
+   * Forwards unknown public methods to the inner handler.
+   *
+   * @param string $name
+   *   Method name.
+   * @param array $arguments
+   *   Method arguments.
+   *
+   * @return mixed
+   *   The inner handler's return value.
    */
-  protected function moveUploadedFile(UploadedFileInterface $uploadedFile, string $uri): bool {
-    $source = $uploadedFile->getRealPath();
-    if (!$source || !$this->pending || ($uploadedFile instanceof FormUploadedFile && !is_uploaded_file($source))) {
-      return FALSE;
+  public function __call(string $name, array $arguments): mixed {
+    return $this->inner->{$name}(...$arguments);
+  }
+
+  /**
+   * Calls the inner handleFileUpload() and requires a result object.
+   *
+   * @param array $args
+   *   Arguments supplied by the original caller.
+   *
+   * @return \Drupal\file\Upload\FileUploadResult
+   *   The inner handler result.
+   */
+  private function delegate(array $args): FileUploadResult {
+    $upload = [$this->inner, 'handleFileUpload'];
+    if (!is_callable($upload)) {
+      throw new FileWriteException('The upload handler is unavailable.');
     }
-    if (realpath($source) === $this->fileSystem->realpath($uri)) {
-      return FALSE;
+    $result = $upload(...$args);
+    if (!$result instanceof FileUploadResult) {
+      throw new FileWriteException('The upload handler returned an unexpected result.');
     }
-    $this->writer->publish($this->pending, $uri, $this->replace);
-    // PHP removes genuine HTTP uploads. Core input streams need cleanup here.
-    if (!$uploadedFile instanceof FormUploadedFile && is_file($source) && !is_link($source)) {
-      unlink($source);
+    return $result;
+  }
+
+  /**
+   * Reads the destination URI from a successful upload result.
+   *
+   * @param \Drupal\file\Upload\FileUploadResult $result
+   *   Result returned by the inner handler.
+   *
+   * @return string
+   *   Destination URI of the managed file.
+   */
+  private function destinationUri(FileUploadResult $result): string {
+    try {
+      $uri = $result->getFile()->getFileUri();
     }
-    return TRUE;
+    catch (\Throwable) {
+      throw new FileWriteException('The upload handler did not provide a destination.');
+    }
+    if (!is_string($uri) || $uri === '') {
+      throw new FileWriteException('The upload handler did not provide a destination.');
+    }
+    return $uri;
   }
 
 }

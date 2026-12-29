@@ -137,7 +137,10 @@ and keeps its scanner service. Otherwise Upload Guard registers its own subscrib
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
 The module adds no roles or permissions. Existing attachments can be edited
-without rescanning them. Uninstalling Upload Guard restores ClamAV's
+without rescanning them. Enable `upload_guard_rescan` and run
+`drush upload-guard:rescan --process` to review those files. The report
+lists file ID, scheme, verdict, digest and scanner signature. Quarantine
+is a separate command. Uninstalling Upload Guard restores ClamAV's
 validation subscriber if ClamAV remains enabled.
 
 Upload Guard copies local input into a restricted temporary file outside
@@ -179,18 +182,16 @@ queue worker and retain no temporary paths across requests.
 
 ## Verified storage
 
-Enable `upload_guard_storage` on sites using core's upload handler and file
-repository with local public, private or temporary storage. I tested forms,
+Enable `upload_guard_storage` to decorate `file.upload_handler`, including when another module has already replaced that service with its own handler, and to check Drupal filesystem writes. I tested forms,
 JSON:API and REST uploads to document Media fields, and managed imports and
 replacements through `file.repository` and its `writeData()` method.
 
 Verified Storage keeps a private hard link to the read-only scan snapshot
 and checks the digest again before publication. It publishes new files with
-a hard link and replaces existing files with an atomic rename. The upload handler keeps core's
-filename, validation, locking and collision decisions. Changes to the
-original after inspection cannot change the bytes published. Use explicit
-file destinations for imports. A refusal raises a file exception or returns
-violations from the handler.
+a hard link and replaces existing files with an atomic rename. The decorator keeps the inner handler's filename, validation, locking and
+collision decisions. Changes to the original after inspection cannot change
+the bytes published. Use explicit file destinations for imports. A refusal
+raises a file exception or returns violations from the handler.
 
 Use a private PHP temporary directory outside the web root on the same
 filesystem as the destination. Only trusted processes should be able to
@@ -312,6 +313,7 @@ drain pending work before removing a queue worker.
 | upload_guard_downloads | Core private downloads | Access denial, successful delivery and scanner outage |
 | upload_guard_signed | Account-specific private links | Expiry, changed content and revoked access |
 | upload_guard_quarantine | Deferred processing through cron | Isolated intake, queue latency, retries and cleanup |
+| upload_guard_rescan | Review files stored before enablement | Report-only verdicts, resume after interrupt, explicit quarantine |
 | upload_guard_flysystem | Imports from trusted mounts | Source authorization, exact size and collision refusal |
 | upload_guard_s3fs | Verified S3 File System destinations | Private bucket policy, checksums and conditional creation |
 | file_gate_upload_guard | [File Gate](https://www.drupal.org/project/file_gate) responses | Revocation, expiry, changed bytes and single-use behavior |

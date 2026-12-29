@@ -1,0 +1,5 @@
+upload_guard_rescan.report:
+  title: 'Upload Guard rescan'
+  description: 'Review existing file verdicts without opening files.'
+  route_name: upload_guard_rescan.report
+  parent: system.admin_reports

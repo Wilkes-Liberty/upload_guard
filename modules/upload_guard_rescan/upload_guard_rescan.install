@@ -1,0 +1,15 @@
+<?php
+
+/**
+ * @file
+ * Removes rescan state and queued work on uninstall.
+ */
+
+/**
+ * Implements hook_uninstall().
+ */
+function upload_guard_rescan_uninstall(): void {
+  \Drupal::state()->delete('upload_guard_rescan.progress');
+  \Drupal::keyValue('upload_guard_rescan.verdicts')->deleteAll();
+  \Drupal::queue('upload_guard_rescan')->deleteQueue();
+}

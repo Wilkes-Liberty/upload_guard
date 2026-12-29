@@ -66,11 +66,66 @@ final class ScannerPool {
    * Requires an explicit clean result from one previously checked scanner.
    */
   public function clean(string $id, FileInterface $file): bool {
+    return $this->verdict($id, $file) === 'clean';
+  }
+
+  /**
+   * Returns the fail-closed verdict from one previously checked scanner.
+   *
+   * @return string
+   *   One of clean, infected or unavailable.
+   */
+  public function verdict(string $id, FileInterface $file): string {
     if ($id === 'clamav') {
-      return $this->scanner && $this->scanner->scan($file) === Scanner::FILE_IS_CLEAN;
+      if (!$this->scanner) {
+        return 'unavailable';
+      }
+      return match ($this->scanner->scan($file)) {
+        Scanner::FILE_IS_CLEAN => 'clean',
+        Scanner::FILE_IS_INFECTED => 'infected',
+        default => 'unavailable',
+      };
     }
     $entity = $this->registry[substr($id, 10)] ?? NULL;
-    return $entity && $entity->status() && $entity->scan($file)->getOutcome() === ScanOutcome::CLEAN;
+    if (!$entity || !$entity->status()) {
+      return 'unavailable';
+    }
+    return match ($entity->scan($file)->getOutcome()) {
+      ScanOutcome::CLEAN => 'clean',
+      ScanOutcome::INFECTED => 'infected',
+      ScanOutcome::UNCHECKED, ScanOutcome::UNKNOWN => 'unavailable',
+    };
+  }
+
+  /**
+   * Returns a scanner signature token without paths or file contents.
+   */
+  public function signature(): string {
+    $ids = Settings::get($this->settingsKey, [])['scanners'] ?? ['clamav'];
+    if (!is_array($ids) || !$ids) {
+      return 'none';
+    }
+    $parts = [];
+    foreach ($ids as $id) {
+      if (!is_string($id) || $id === '') {
+        continue;
+      }
+      if ($id === 'clamav') {
+        try {
+          $version = $this->scanner?->version();
+        }
+        catch (\Throwable) {
+          $version = NULL;
+        }
+        $normalized = is_string($version) ? trim(preg_replace('/\s+/', ' ', $version) ?? '') : '';
+        $parts[] = $normalized !== '' && preg_match('~^ClamAV\s+\S+/\d+/.+$~D', $normalized)
+          ? $normalized
+          : 'clamav';
+        continue;
+      }
+      $parts[] = $id;
+    }
+    return $parts ? implode('|', $parts) : 'none';
   }
 
   /**

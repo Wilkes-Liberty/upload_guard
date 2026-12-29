@@ -72,6 +72,19 @@ final class UploadPolicy {
    * digest while the snapshot still exists. Throw to reject the file.
    */
   public function inspect(FileInterface $file, ?\Closure $onClean = NULL): ?string {
+    return $this->examine($file, $onClean)['message'];
+  }
+
+  /**
+   * Scans a local file and returns a machine verdict with digest.
+   *
+   * A scanner outage is unchecked. Only an explicit clean scan is clean.
+   *
+   * @return array{message: ?string, verdict: string, digest: ?string, retry: bool}
+   *   Message for upload validation, verdict for reporting, SHA-256 digest,
+   *   and whether the caller should retry instead of storing the verdict.
+   */
+  public function examine(FileInterface $file, ?\Closure $onClean = NULL): array {
     $started = hrtime(TRUE);
     $limits = $this->limits();
     $slot = NULL;
@@ -83,7 +96,7 @@ final class UploadPolicy {
       }
     }
     if ($slot === NULL) {
-      return (string) $this->t('File uploads are busy. Try again in a moment.');
+      return $this->result('unchecked', (string) $this->t('File uploads are busy. Try again in a moment.'), NULL, TRUE);
     }
     $quarantine = FALSE;
     $input = FALSE;
@@ -91,17 +104,17 @@ final class UploadPolicy {
     try {
       $checks = $this->health();
       if (array_diff($checks, ['ready'])) {
-        return (string) $this->t('File uploads are temporarily unavailable. Try again later.');
+        return $this->result('unchecked', (string) $this->t('File uploads are temporarily unavailable. Try again later.'));
       }
       // Core supplies a local PHP upload or temporary:// file before its move
       // to public/private storage. Never fetch remote objects.
       $uri = (string) $file->getFileUri();
       if ($uri === '' || str_contains($uri, "\0") || (str_contains($uri, '://') && !str_starts_with($uri, 'temporary://'))) {
-        return (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.');
+        return $this->result('unchecked', (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.'));
       }
       $path = $this->fileSystem->realpath($uri);
       if (!$path || is_link($uri) || !is_file($path)) {
-        return (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.');
+        return $this->result('unchecked', (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.'));
       }
       $maximum = $this->setting('maximum_bytes');
       $input = fopen($path, 'rb');
@@ -119,7 +132,7 @@ final class UploadPolicy {
       fclose($input);
       $input = FALSE;
       if (!$size || $size > $maximum) {
-        return (string) $this->t('Select a nonempty file no larger than @limit bytes. If you need a larger file, contact the site administrator.', ['@limit' => number_format($maximum)]);
+        return $this->result('rejected', (string) $this->t('Select a nonempty file no larger than @limit bytes. If you need a larger file, contact the site administrator.', ['@limit' => number_format($maximum)]));
       }
       $digest = hash_file('sha256', $quarantine);
       if (!$digest || !chmod($quarantine, 0400)) {
@@ -132,8 +145,14 @@ final class UploadPolicy {
       // Check the same snapshot between engines. A provider cannot alter the
       // copy or its metadata for a later provider.
       foreach (array_keys($checks) as $id) {
-        if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000 || !$this->pool->clean($id, clone $copy) || !hash_equals($digest, hash_file('sha256', $quarantine))) {
-          return (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.');
+        if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000) {
+          return $this->result('unchecked', (string) $this->t('The file inspection took too long. Try again later.'), $digest);
+        }
+        $scan = $this->pool->verdict($id, clone $copy);
+        $current = hash_file('sha256', $quarantine);
+        if ($scan !== 'clean' || !is_string($current) || !hash_equals($digest, $current)) {
+          $verdict = $scan === 'infected' || !is_string($current) || !hash_equals($digest, $current) ? 'rejected' : 'unchecked';
+          return $this->result($verdict, $this->refusal($scan), $digest);
         }
       }
       // Reopen by path so a replaced source inode cannot inherit the verdict.
@@ -145,20 +164,20 @@ final class UploadPolicy {
       $hash = hash_init('sha256');
       $verified = hash_update_stream($hash, $input, $maximum + 1);
       if ($verified !== $size || !hash_equals($digest, hash_final($hash)) || !hash_equals($digest, hash_file('sha256', $quarantine))) {
-        return (string) $this->t('The file changed during inspection. Upload it again.');
+        return $this->result('unchecked', (string) $this->t('The file changed during inspection. Upload it again.'), $digest);
       }
       // Reject late results even when the transport eventually succeeds.
       // The daemon and the socket must enforce blocking operation timeouts.
       if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000) {
-        return (string) $this->t('The file inspection took too long. Try again later.');
+        return $this->result('unchecked', (string) $this->t('The file inspection took too long. Try again later.'), $digest);
       }
       if ($onClean) {
         $onClean($quarantine, $digest);
       }
-      return NULL;
+      return $this->result('clean', NULL, $digest);
     }
     catch (\Throwable) {
-      return (string) $this->t('The file could not be inspected. Try again later.');
+      return $this->result('unchecked', (string) $this->t('The file could not be inspected. Try again later.'));
     }
     finally {
       if (is_resource($input)) {
@@ -172,6 +191,40 @@ final class UploadPolicy {
       }
       $this->lock->release($slot);
     }
+  }
+
+  /**
+   * Returns the user-facing refusal for a non-clean scanner verdict.
+   */
+  private function refusal(string $verdict): string {
+    return match ($verdict) {
+      'unavailable' => (string) $this->t('The security scanner is temporarily unavailable, please try again later.'),
+      default => (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.'),
+    };
+  }
+
+  /**
+   * Builds a structured inspection result.
+   *
+   * @return array{message: ?string, verdict: string, digest: ?string, retry: bool}
+   *   Upload message, machine verdict, digest, and retry flag.
+   */
+  private function result(string $verdict, ?string $message, ?string $digest = NULL, bool $retry = FALSE): array {
+    switch ($verdict) {
+      case 'clean':
+      case 'rejected':
+      case 'unchecked':
+        break;
+
+      default:
+        throw new \InvalidArgumentException();
+    }
+    return [
+      'message' => $message,
+      'verdict' => $verdict,
+      'digest' => $digest,
+      'retry' => $retry,
+    ];
   }
 
 }
