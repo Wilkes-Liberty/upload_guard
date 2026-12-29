@@ -11,28 +11,49 @@ use Drupal\file\Upload\UploadedFileInterface;
 use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
 
 /**
- * Decorates any upload handler and publishes only the inspected snapshot.
+ * Publishes only the inspected snapshot after the inner handler returns.
+ *
+ * Drupal 10.3–11.1 have no FileUploadHandlerInterface. This base remains
+ * the decorator on those versions. Drupal 11.2+ uses VerifiedUploadHandler,
+ * which implements the core interface and types the inner handler.
+ *
+ * @internal
  */
 class VerifiedUploadHandlerBase {
+
+  /**
+   * Previous file.upload_handler implementation.
+   *
+   * Protected so a site auditor can walk the decorator chain without
+   * depending on this module's internals.
+   */
+  protected readonly object $inner;
 
   /**
    * Constructs the decorator around the previous upload handler.
    *
    * @param object $inner
-   *   The previous file.upload_handler implementation, of any class.
+   *   The previous file.upload_handler implementation.
    * @param \Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber $guard
    *   Shared upload protection service.
    * @param \Drupal\upload_guard_storage\VerifiedWriter $writer
    *   Publishes the verified snapshot using the configured storage backend.
    */
   public function __construct(
-    private readonly object $inner,
+    object $inner,
     private readonly UploadValidationSubscriber $guard,
     private readonly VerifiedWriter $writer,
-  ) {}
+  ) {
+    $this->inner = $inner;
+  }
 
   /**
    * Validates, then publishes the snapshot retained during that validation.
+   *
+   * Drupal 10's FileUploadHandler accepts a fifth $throw argument. Drupal 11
+   * dropped it from FileUploadHandlerInterface, but JSON:API still forwards
+   * FALSE. The extra optional parameter keeps both callers valid. Inner
+   * handlers receive only as many arguments as they declare.
    *
    * @param \Drupal\file\Upload\UploadedFileInterface $uploadedFile
    *   The uploaded file.
@@ -43,7 +64,8 @@ class VerifiedUploadHandlerBase {
    * @param \Drupal\Core\File\FileExists|int $fileExists
    *   Collision policy forwarded to the inner handler.
    * @param bool $throw
-   *   Legacy Drupal 10 flag forwarded only when the caller supplies it.
+   *   Legacy Drupal 10 flag forwarded only when the caller supplies it and
+   *   the inner handler still declares it.
    *
    * @return \Drupal\file\Upload\FileUploadResult
    *   The inner handler result after a verified write or a validation refusal.
@@ -108,6 +130,10 @@ class VerifiedUploadHandlerBase {
     $upload = [$this->inner, 'handleFileUpload'];
     if (!is_callable($upload)) {
       throw new FileWriteException('The upload handler is unavailable.');
+    }
+    $method = new \ReflectionMethod($this->inner, 'handleFileUpload');
+    if (!$method->isVariadic() && count($args) > $method->getNumberOfParameters()) {
+      $args = array_slice($args, 0, $method->getNumberOfParameters());
     }
     $result = $upload(...$args);
     if (!$result instanceof FileUploadResult) {

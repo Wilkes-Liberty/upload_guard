@@ -10,7 +10,6 @@ use Drupal\entity_test\Entity\EntityTest;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
-use Drupal\file\Upload\FileUploadHandlerInterface;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\upload_guard_reports\Coverage;
 use Drupal\upload_guard_storage\VerifiedUploadHandler;
@@ -107,9 +106,6 @@ final class FieldIngressTest extends GuardTestBase {
 
     $handler = $this->container->get('file.upload_handler');
     $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
-    if (interface_exists(FileUploadHandlerInterface::class)) {
-      $this->assertInstanceOf(FileUploadHandlerInterface::class, $handler);
-    }
     // Drupal 10 needs the legacy flag to return violations instead of throwing.
     $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     $path = $this->directory . '/private/input';

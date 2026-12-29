@@ -1,0 +1,5 @@
+upload_guard_rescan.report:
+  title: Rescan
+  route_name: upload_guard_rescan.report
+  base_route: upload_guard_reports.coverage
+  weight: 10

@@ -9,6 +9,8 @@ use Drupal\Core\File\Exception\FileWriteException;
 use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\file\Entity\File;
+use Drupal\upload_guard\DecisionEmitter;
+use Drupal\upload_guard\Event\GuardDecisionEvent;
 use Drupal\upload_guard\UploadPolicy;
 
 /**
@@ -33,6 +35,7 @@ final class VerifiedWriter {
     private readonly FileSystemInterface $fs,
     private readonly UploadPolicy $policy,
     private readonly ?RemoteStorageInterface $remote,
+    private readonly ?DecisionEmitter $emitter = NULL,
   ) {}
 
   /**
@@ -81,27 +84,36 @@ final class VerifiedWriter {
    * The caller owns the stream. No destination is opened before inspection.
    */
   public function write(mixed $data, string $destination, FileExists|int $fileExists = FileExists::Rename, ?int $expected = NULL): string {
-    $destination = $this->destinationUri($destination);
-    $this->checkUri($destination);
-    if (is_int($fileExists) && !in_array($fileExists, [0, 1, 2], TRUE)) {
-      throw new FileWriteException('Unknown file collision policy.');
-    }
-    if (is_dir($destination)) {
-      throw new FileWriteException('Provide a filename for the destination.');
-    }
-    $uri = $this->fs->getDestinationFilename($destination, $fileExists);
-    if ($uri === FALSE) {
-      throw new FileExistsException('The destination already exists.');
-    }
-    $pending = new VerifiedSnapshot();
+    $target = $destination;
+    $bytes = is_string($data) ? strlen($data) : $expected;
     try {
-      $this->inspectData($data, basename($uri), $pending->retain(...), $expected);
-      $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
-      $this->fs->chmod($uri);
-      return $uri;
+      $destination = $this->destinationUri($destination);
+      $target = $destination;
+      $this->checkUri($destination);
+      if (is_int($fileExists) && !in_array($fileExists, [0, 1, 2], TRUE)) {
+        throw new FileWriteException('Unknown file collision policy.');
+      }
+      if (is_dir($destination)) {
+        throw new FileWriteException('Provide a filename for the destination.');
+      }
+      $uri = $this->fs->getDestinationFilename($destination, $fileExists);
+      if ($uri === FALSE) {
+        throw new FileExistsException('The destination already exists.');
+      }
+      $pending = new VerifiedSnapshot();
+      try {
+        $this->inspectData($data, basename($uri), $pending->retain(...), $expected);
+        $this->publish($pending, $uri, $fileExists === FileExists::Replace || $fileExists === 1);
+        $this->fs->chmod($uri);
+        return $uri;
+      }
+      finally {
+        $pending->release();
+      }
     }
-    finally {
-      $pending->release();
+    catch (FileWriteException $exception) {
+      $this->emitRefusal($target, $bytes);
+      throw $exception;
     }
   }
 
@@ -139,33 +151,42 @@ final class VerifiedWriter {
    * Callers must complete access checks before invoking this method.
    */
   public function inspectPrivate(string $uri, \Closure $onClean): void {
-    $this->checkUri($uri);
-    if (!str_starts_with($uri, 'private://')) {
-      throw new FileWriteException('Expected a supported private object.');
-    }
-    if (!$this->remote?->supports($uri)) {
-      // Require a canonical path inside the configured private directory.
-      $root = $this->fs->realpath('private://');
-      $path = $this->fs->realpath($uri);
-      if (!$root || !$path || $path !== $root . '/' . substr($uri, 10) || realpath($path) !== $path || is_link($uri) || !is_file($path)) {
-        throw new FileWriteException('The private path cannot be verified.');
-      }
-      $uri = $path;
-    }
-    clearstatcache(TRUE, $uri);
-    $size = filesize($uri);
-    if (!$size || $size > $this->policy->limits()['@bytes']) {
-      throw new FileWriteException('The object is unavailable or exceeds the limit.');
-    }
-    $input = fopen($uri, 'rb');
-    if (!$input) {
-      throw new FileWriteException('Cannot read the private object.');
-    }
+    $target = $uri;
+    $bytes = NULL;
     try {
-      $this->inspectData($input, basename($uri), $onClean, $size);
+      $this->checkUri($uri);
+      if (!str_starts_with($uri, 'private://')) {
+        throw new FileWriteException('Expected a supported private object.');
+      }
+      if (!$this->remote?->supports($uri)) {
+        // Require a canonical path inside the configured private directory.
+        $root = $this->fs->realpath('private://');
+        $path = $this->fs->realpath($uri);
+        if (!$root || !$path || $path !== $root . '/' . substr($uri, 10) || realpath($path) !== $path || is_link($uri) || !is_file($path)) {
+          throw new FileWriteException('The private path cannot be verified.');
+        }
+        $uri = $path;
+      }
+      clearstatcache(TRUE, $uri);
+      $size = filesize($uri);
+      $bytes = is_int($size) ? $size : NULL;
+      if (!$size || $size > $this->policy->limits()['@bytes']) {
+        throw new FileWriteException('The object is unavailable or exceeds the limit.');
+      }
+      $input = fopen($uri, 'rb');
+      if (!$input) {
+        throw new FileWriteException('Cannot read the private object.');
+      }
+      try {
+        $this->inspectData($input, basename($uri), $onClean, $size);
+      }
+      finally {
+        fclose($input);
+      }
     }
-    finally {
-      fclose($input);
+    catch (FileWriteException $exception) {
+      $this->emitRefusal($target, $bytes);
+      throw $exception;
     }
   }
 
@@ -293,6 +314,19 @@ final class VerifiedWriter {
       || (!in_array($parts[1], VerifiedSnapshot::LOCAL_SCHEMES, TRUE) && !$this->remote?->supports($uri))) {
       throw new FileWriteException('Use a supported storage URI.');
     }
+  }
+
+  /**
+   * Records a storage refusal without filenames, paths or scanner output.
+   */
+  private function emitRefusal(string $uri, ?int $bytes): void {
+    $this->emitter?->emit(
+      GuardDecisionEvent::STORAGE,
+      GuardDecisionEvent::REFUSED,
+      'upload_guard.storage',
+      GuardDecisionEvent::schemeOf($uri),
+      GuardDecisionEvent::bucket($bytes),
+    );
   }
 
 }

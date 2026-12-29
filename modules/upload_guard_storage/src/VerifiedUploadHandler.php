@@ -1,27 +1,42 @@
 <?php
 
-/**
- * @file
- * Selects a FileUploadHandlerInterface implementation on Drupal 11.1+.
- *
- * phpcs:disable PSR1.Classes.ClassDeclaration.MultipleClasses
- */
-
 declare(strict_types=1);
 
 namespace Drupal\upload_guard_storage;
 
 use Drupal\file\Upload\FileUploadHandlerInterface;
+use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
 
-if (interface_exists(FileUploadHandlerInterface::class)) {
-  /**
-   * Decorates file.upload_handler for FormFileUploader and JSON:API.
-   */
-  final class VerifiedUploadHandler extends VerifiedUploadHandlerBase implements FileUploadHandlerInterface {}
+if (!interface_exists(FileUploadHandlerInterface::class)) {
+  class_alias(VerifiedUploadHandlerBase::class, VerifiedUploadHandler::class);
+  return;
 }
-else {
+
+/**
+ * Decorates any upload handler and publishes only the inspected snapshot.
+ */
+final class VerifiedUploadHandler extends VerifiedUploadHandlerBase implements FileUploadHandlerInterface {
+
   /**
-   * Decorates file.upload_handler on Drupal 10.3, which has no interface.
+   * Constructs the decorator around a FileUploadHandlerInterface inner.
+   *
+   * @param \Drupal\file\Upload\FileUploadHandlerInterface $inner
+   *   The previous file.upload_handler implementation.
+   * @param \Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber $guard
+   *   Shared upload protection service.
+   * @param \Drupal\upload_guard_storage\VerifiedWriter $writer
+   *   Publishes the verified snapshot using the configured storage backend.
+   *
+   * phpcs:disable Generic.CodeAnalysis.UselessOverridingMethod.Found
    */
-  final class VerifiedUploadHandler extends VerifiedUploadHandlerBase {}
+  public function __construct(
+    FileUploadHandlerInterface $inner,
+    UploadValidationSubscriber $guard,
+    VerifiedWriter $writer,
+  ) {
+    parent::__construct($inner, $guard, $writer);
+  }
+
+  // phpcs:enable
+
 }

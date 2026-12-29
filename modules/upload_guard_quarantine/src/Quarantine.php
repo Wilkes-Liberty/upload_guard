@@ -11,6 +11,8 @@ use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Queue\DelayedRequeueException;
 use Drupal\Core\Queue\QueueFactory;
 use Drupal\Core\Site\Settings;
+use Drupal\upload_guard\DecisionEmitter;
+use Drupal\upload_guard\Event\GuardDecisionEvent;
 use Drupal\upload_guard\UploadPolicy;
 use Drupal\upload_guard_storage\VerifiedWriter;
 
@@ -32,6 +34,7 @@ final class Quarantine {
     private readonly LockBackendInterface $lock,
     private readonly TimeInterface $time,
     private readonly FileSystemInterface $files,
+    private readonly ?DecisionEmitter $emitter = NULL,
   ) {}
 
   /**
@@ -109,6 +112,7 @@ final class Quarantine {
       }
       $path = $this->directory() . '/upload-guard-' . $id;
       $decision = ['state' => 'withheld'];
+      $bytes = is_file($path) ? filesize($path) : FALSE;
       try {
         $directory = 'private://upload-guard-approved';
         if ($record['expires'] <= $this->time->getCurrentTime() || is_link($path) || !is_file($path) || !$this->files->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY)) {
@@ -124,6 +128,13 @@ final class Quarantine {
         // An ambiguous write or scanner outage also requires resubmission.
       }
       $store->setWithExpire($id, $decision, 86400);
+      $this->emitter?->emit(
+        GuardDecisionEvent::QUARANTINE,
+        $decision['state'] === 'approved' ? GuardDecisionEvent::APPROVED : GuardDecisionEvent::WITHHELD,
+        'upload_guard.quarantine',
+        'private',
+        GuardDecisionEvent::bucket(is_int($bytes) ? $bytes : NULL),
+      );
       if (is_file($path) && !is_link($path)) {
         unlink($path);
       }

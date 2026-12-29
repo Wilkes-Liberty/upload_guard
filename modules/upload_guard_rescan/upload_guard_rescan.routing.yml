@@ -1,0 +1,9 @@
+upload_guard_rescan.report:
+  path: '/admin/reports/upload-guard/rescan'
+  defaults:
+    _controller: '\Drupal\upload_guard_rescan\RescanReport::report'
+    _title: 'Upload Guard rescan'
+  requirements:
+    _permission: 'view upload guard rescan'
+  options:
+    no_cache: true

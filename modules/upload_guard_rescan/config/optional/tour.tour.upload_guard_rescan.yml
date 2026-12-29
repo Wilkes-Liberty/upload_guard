@@ -1,0 +1,28 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - tour
+    - upload_guard_rescan
+id: upload_guard_rescan
+label: 'Upload Guard rescan'
+routes:
+  -
+    route_name: upload_guard_rescan.report
+tips:
+  rescan_purpose:
+    id: rescan_purpose
+    plugin: text
+    label: 'Report-only verdicts'
+    weight: 1
+    position: auto
+    selector: '#upload-guard-rescan-summary'
+    body: '<p>A rescan records a verdict for each existing file. Opening this page does not contact scanners or change files. Quarantine is a separate action.</p>'
+  rescan_results:
+    id: rescan_results
+    plugin: text
+    label: 'Recorded results'
+    weight: 2
+    position: auto
+    selector: '#upload-guard-rescan-results'
+    body: '<p>Each row lists a file ID, storage scheme, verdict, digest and scanner signature. Paths and file contents are never shown.</p>'
