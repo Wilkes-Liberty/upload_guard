@@ -6,6 +6,7 @@ namespace Drupal\Tests\upload_guard\Kernel;
 
 use Drupal\clamav\Scanner;
 use Drupal\Core\File\FileExists;
+use Drupal\file\Upload\FileUploadHandlerInterface;
 use Drupal\file\Upload\InputStreamUploadedFile;
 use Drupal\upload_guard_storage\VerifiedUploadHandler;
 use Drupal\upload_guard_test_handler\SecureFileUploadHandler;
@@ -77,6 +78,9 @@ final class FinalHandlerDecoratorTest extends GuardTestBase {
     );
     $handler = $this->container->get('file.upload_handler');
     $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
+    if (interface_exists(FileUploadHandlerInterface::class)) {
+      $this->assertInstanceOf(FileUploadHandlerInterface::class, $handler);
+    }
     $inner = (new \ReflectionProperty($handler, 'inner'))->getValue($handler);
     $this->assertInstanceOf(SecureFileUploadHandler::class, $inner);
     $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
