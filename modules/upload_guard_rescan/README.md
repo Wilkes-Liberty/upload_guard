@@ -18,11 +18,12 @@ command prints file ID, scheme, verdict, digest and scanner signature.
 It does not print paths or file contents. Report-only runs do not move,
 rewrite or delete files.
 
-An interrupted run keeps its file ID cursor. Run the command again without
-`--reset` to continue. `--reset` discards the cursor and previous verdicts.
-A reset or a new batch does not start while another process holds the run
-lock. `--process` waits and retries when that lock is held or scan slots
-are busy.
+An interrupted run keeps its file ID cursor and the highest ID captured
+when the run started. Files stored after that ceiling are left for a later
+run. Run the command again without `--reset` to continue. `--reset`
+discards the cursor and previous verdicts. A reset or a new batch does not
+start while another process holds the run lock. `--process` waits and
+retries when that lock is held or scan slots are busy.
 
 A scanner outage is recorded as `unchecked`. Only an explicit clean scan is
 `clean`. The standard EICAR test file is `rejected`.

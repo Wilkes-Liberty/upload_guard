@@ -31,9 +31,10 @@ restore its package before bootstrapping Drupal.
 
 Verified Storage also checks Drupal filesystem writes when enabled. Test imports, scheduled jobs and deployment writes
 in staging. Check size limits and destination schemes before rollout. Keep
-the previous lock file and configuration for rollback. There is no file
-migration or retroactive scan. Neither optional storage module is enabled
-automatically by updating the package.
+the previous lock file and configuration for rollback. Enable
+`upload_guard_rescan` to review files stored before scanning was enabled.
+Neither optional storage module is enabled automatically by updating the
+package.
 
 Upload Guard can run independently of [File Gate](https://www.drupal.org/project/file_gate) and works with either the
 ClamAV integration or the optional Antivirus scanner registry. A missing
@@ -328,8 +329,8 @@ signature age limit, concurrent scan slots and scan time limit. It lists
 field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain)
 logger is enabled. The coverage report lists which operations are recorded:
 rejected uploads, withheld File Gate responses, package inspections,
-verified-storage refusals and quarantine decisions. Verify that events reach
-their destination separately.
+verified-storage refusals, quarantine decisions and existing-file rescan
+start and finish. Verify that events reach their destination separately.
 
 The page shows the last result recorded by cron. Until cron runs, there
 may be no result. Scanner availability and settings can change between

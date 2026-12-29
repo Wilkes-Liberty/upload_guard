@@ -149,6 +149,11 @@ final class Coverage extends ControllerBase {
         'quarantine_approved, quarantine_withheld',
         $audit && $this->moduleHandler()->moduleExists('upload_guard_quarantine') ? $this->t('Recorded') : $this->t('Off'),
       ],
+      [
+        $this->t('Existing file rescan'),
+        'rescan_started, rescan_finished',
+        $audit && $this->moduleHandler()->moduleExists('upload_guard_rescan') ? $this->t('Recorded') : $this->t('Off'),
+      ],
     ];
     $build['audit'] = [
       '#type' => 'table',
