@@ -12,6 +12,11 @@ private URI was already saved. Temporary symlinks are recorded as
 unchecked. `drush upload-guard:rescan --process` retries when scan slots
 are busy or another process holds the run lock.
 
+The Audit Chain bridge also records private package inspections,
+verified-storage refusals and quarantine decisions. Entries omit
+filenames, paths, digests and scanner output. A logging failure leaves
+the original decision in place.
+
 ## 1.0.0-beta1
 
 When the [ClamAV](https://www.drupal.org/project/clamav) daemon disables

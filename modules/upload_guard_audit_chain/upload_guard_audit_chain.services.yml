@@ -6,6 +6,10 @@ services:
     arguments: ['@audit_chain.logger', '@logger.channel.upload_guard_audit_chain']
     tags:
       - { name: event_subscriber }
+  Drupal\upload_guard_audit_chain\EventSubscriber\DecisionAudit:
+    arguments: ['@audit_chain.collector', '@logger.channel.upload_guard_audit_chain']
+    tags:
+      - { name: event_subscriber }
   # File Gate delivery vetoes are recorded only with explicit site opt-in.
   upload_guard_audit_chain.delivery:
     alias: audit_chain.logger

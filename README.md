@@ -325,8 +325,11 @@ validator. Configure the scanner and byte limit first. Give **View Upload
 Guard coverage** only to trusted operators. The report at
 `/admin/reports/upload-guard` shows the configured byte limit, ClamAV
 signature age limit, concurrent scan slots and scan time limit. It lists
-field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain) rejection
-logger is enabled. Verify that events reach their destination separately.
+field destinations and shows whether the optional [Audit Chain](https://www.drupal.org/project/audit_chain)
+logger is enabled. The coverage report lists which operations are recorded:
+rejected uploads, withheld File Gate responses, package inspections,
+verified-storage refusals and quarantine decisions. Verify that events reach
+their destination separately.
 
 The page shows the last result recorded by cron. Until cron runs, there
 may be no result. Scanner availability and settings can change between
