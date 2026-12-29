@@ -1,6 +1,8 @@
 # Upload Guard changes
 
-## 1.x
+## 1.0.0-beta2
+
+Released 2026-12-29.
 
 Optional Upload Guard Rescan reviews managed files that were stored before
 the scanner policy was enabled. Runs are report-only by default and resume
@@ -20,6 +22,19 @@ The Audit Chain bridge also records private package inspections,
 verified-storage refusals and quarantine decisions. Entries omit
 filenames, paths, digests and scanner output. A logging failure leaves
 the original decision in place.
+
+Verified Storage now decorates `file.upload_handler` instead of replacing its
+class, so it installs next to modules that already replaced that service.
+Uploads through form widgets and JSON:API work with it on Drupal 11.1 and
+later. When the scanner is unavailable, the upload is refused with a message
+that says so.
+
+The Help pages for Upload Guard and Upload Guard Reports work again, and core
+command-line versions of the module's commands are available.
+
+Rebuild Drupal caches after updating. There are no database updates for
+existing modules. Upload Guard Rescan is a new optional submodule with its
+own permissions.
 
 ## 1.0.0-beta1
 
