@@ -356,6 +356,89 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * A filename containing two dots can still be quarantined.
+   */
+  public function testQuarantineAllowsDoubleDotFilename(): void {
+    $rejected = $this->storeFile('report..pdf', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(['quarantined' => 1, 'failed' => 0], $moved);
+    $this->assertFileDoesNotExist($this->directory . '/public/report..pdf');
+    $reloaded = File::load($rejected->id());
+    $this->assertNotNull($reloaded);
+    $this->assertSame('private://upload-guard-rescan/' . $rejected->id() . '.bin', $reloaded->getFileUri());
+  }
+
+  /**
+   * A retry does not delete a different file that reused the original path.
+   */
+  public function testQuarantineRetryKeepsReplacementFile(): void {
+    $rejected = $this->storeFile('bad.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $fid = (int) $rejected->id();
+    $directory = 'private://upload-guard-rescan';
+    $this->assertTrue($this->container->get('file_system')->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY));
+    $private = $directory . '/' . $fid . '.bin';
+    $this->assertTrue(copy((string) $rejected->getFileUri(), $private));
+    $rejected->setFileUri($private);
+    $rejected->save();
+    $store = $this->container->get('keyvalue')->get('upload_guard_rescan.verdicts');
+    $row = $store->get((string) $fid);
+    $this->assertIsArray($row);
+    $row['origin_uri'] = 'public://bad.com';
+    $store->set((string) $fid, $row);
+    file_put_contents($this->directory . '/public/bad.com', 'replacement');
+
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(0, $moved['quarantined']);
+    $this->assertSame(1, $moved['failed']);
+    $this->assertSame('replacement', file_get_contents($this->directory . '/public/bad.com'));
+    $this->assertFileExists($this->directory . '/private/upload-guard-rescan/' . $fid . '.bin');
+  }
+
+  /**
+   * A managed symlink is unchecked and is not scanned through its target.
+   */
+  public function testSymlinkIsUnchecked(): void {
+    $outside = $this->directory . '/outside-clean.txt';
+    file_put_contents($outside, 'harmless');
+    $this->assertTrue(symlink($outside, $this->directory . '/public/alias.txt'));
+    $file = File::create([
+      'uri' => 'public://alias.txt',
+      'filename' => 'alias.txt',
+      'status' => 1,
+    ]);
+    $file->save();
+    $this->contentBoundScanner();
+    $this->drain();
+    $this->assertSame('unchecked', $this->rowFor((int) $file->id())['verdict']);
+    $this->assertSame('harmless', file_get_contents($outside));
+  }
+
+  /**
+   * An interrupted reset starts over instead of reusing leftover verdicts.
+   */
+  public function testInterruptedResetStartsOver(): void {
+    $file = $this->storeFile('again.txt', 'ok');
+    $this->contentBoundScanner();
+    $rescan = $this->rescan();
+    $rescan->start();
+    $this->assertSame(1, $rescan->processBatch());
+    $progress = $this->container->get('state')->get('upload_guard_rescan.progress');
+    $this->assertIsArray($progress);
+    $progress['status'] = 'resetting';
+    $progress['cursor'] = 0;
+    $this->container->get('state')->set('upload_guard_rescan.progress', $progress);
+    $rescan->start();
+    $this->assertSame('running', $rescan->progress()['status']);
+    $this->assertSame([], $rescan->reports());
+    $this->assertSame(1, $rescan->processBatch());
+    $this->assertSame('clean', $this->rowFor((int) $file->id())['verdict']);
+  }
+
+  /**
    * A leftover public copy keeps the row unquarantined until removal succeeds.
    */
   public function testQuarantineKeepsRejectedWhenPublicCopyRemains(): void {

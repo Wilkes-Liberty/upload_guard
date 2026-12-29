@@ -62,10 +62,10 @@ final class Rescan {
     }
     try {
       $progress = $this->progress();
-      if ($reset || ($progress['status'] ?? '') !== 'running') {
+      if ($reset || !in_array($progress['status'] ?? '', ['running'], TRUE)) {
         $progress = [
           'run_id' => bin2hex(random_bytes(16)),
-          'status' => 'running',
+          'status' => 'resetting',
           'cursor' => 0,
           'counts' => [
             'clean' => 0,
@@ -75,12 +75,14 @@ final class Rescan {
           'started' => $this->time->getCurrentTime(),
           'finished' => NULL,
         ];
-        // Persist the new cursor before clearing verdicts so an interrupted
-        // reset cannot resume past files that no longer have a stored result.
+        // Mark the run resetting before clearing verdicts. A crash here makes
+        // the next start begin again instead of reusing leftover verdicts.
         $this->state->set(self::STATE, $progress);
         $this->verdicts()->deleteAll();
         $this->queue()->deleteQueue();
         $this->queue()->createQueue();
+        $progress['status'] = 'running';
+        $this->state->set(self::STATE, $progress);
         $this->audit('rescan_started');
       }
       $this->enqueue();
@@ -131,6 +133,9 @@ final class Rescan {
         }
         $this->record((int) $fid);
         $processed++;
+        if (!$this->lock->acquire(self::LOCK, $lease)) {
+          throw new DelayedRequeueException(min(30, (int) $lease), 'Rescan lock expired.');
+        }
       }
       return $processed;
     }
@@ -245,14 +250,25 @@ final class Rescan {
     }
     $uri = (string) $file->getFileUri();
     $scheme = StreamWrapperManager::getScheme($uri);
+    $local = is_string($scheme) ? $this->unresolvedPath($uri) : NULL;
+    if (is_string($scheme) && $scheme !== 'temporary' && ($local === NULL || is_link($local))) {
+      $this->store([
+        'fid' => $fid,
+        'scheme' => $scheme,
+        'verdict' => 'unchecked',
+        'digest' => NULL,
+        'signature' => $this->pool->signature(),
+      ]);
+      return;
+    }
     $staged = clone $file;
-    if (is_string($scheme) && $scheme !== 'temporary') {
-      $path = $this->fileSystem->realpath($uri);
-      if (is_string($path) && $path !== '' && !str_contains($path, "\0") && !is_link($path) && is_file($path)) {
-        $staged->setFileUri($path);
-      }
+    if (is_string($local) && is_file($local)) {
+      $staged->setFileUri($local);
     }
     $result = $this->policy->examine($staged);
+    if (!empty($result['retry'])) {
+      throw new DelayedRequeueException(5, 'Scan slots are busy.');
+    }
     $this->store([
       'fid' => $fid,
       'scheme' => is_string($scheme) ? $scheme : '',
@@ -362,8 +378,15 @@ final class Rescan {
       if (!is_string($originReal) || !is_string($destinationReal)) {
         throw new \RuntimeException();
       }
-      if ($originReal !== $destinationReal && (!@unlink($leftover) || is_file($leftover) || is_link($leftover))) {
-        throw new \RuntimeException();
+      if ($originReal !== $destinationReal) {
+        $leftoverHash = hash_file('sha256', $leftover);
+        $destinationHash = hash_file('sha256', $destination);
+        if (!is_string($leftoverHash) || !is_string($destinationHash) || !hash_equals($destinationHash, $leftoverHash)) {
+          throw new \RuntimeException();
+        }
+        if (!@unlink($leftover) || is_file($leftover) || is_link($leftover)) {
+          throw new \RuntimeException();
+        }
       }
     }
   }
@@ -407,7 +430,7 @@ final class Rescan {
     if (!is_string($scheme) || $scheme === '' || !is_string($target) || $target === '') {
       return NULL;
     }
-    if (str_contains($target, '..') || str_starts_with($target, '/') || str_contains($target, '\\')) {
+    if (str_starts_with($target, '/') || str_contains($target, '\\')) {
       return NULL;
     }
     if (!in_array($scheme, ['public', 'private', 'temporary'], TRUE)) {
@@ -419,7 +442,7 @@ final class Rescan {
     }
     $path = $root;
     foreach (explode('/', $target) as $part) {
-      if ($part === '' || $part === '.') {
+      if ($part === '' || $part === '.' || $part === '..') {
         return NULL;
       }
       $path .= DIRECTORY_SEPARATOR . $part;
@@ -452,8 +475,8 @@ final class Rescan {
    * Returns a lock lifetime that covers every file in one batch.
    */
   private function lockLease(): float {
-    $seconds = $this->policy->limits()['@seconds'] + 10;
-    return (float) max(15, $this->batchSize() * $seconds);
+    $seconds = $this->policy->limits()['@seconds'] + 120;
+    return (float) max(60, $this->batchSize() * $seconds);
   }
 
   /**

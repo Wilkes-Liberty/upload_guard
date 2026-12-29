@@ -80,8 +80,9 @@ final class UploadPolicy {
    *
    * A scanner outage is unchecked. Only an explicit clean scan is clean.
    *
-   * @return array{message: ?string, verdict: string, digest: ?string}
-   *   Message for upload validation, verdict for reporting, SHA-256 digest.
+   * @return array{message: ?string, verdict: string, digest: ?string, retry: bool}
+   *   Message for upload validation, verdict for reporting, SHA-256 digest,
+   *   and whether the caller should retry instead of storing the verdict.
    */
   public function examine(FileInterface $file, ?\Closure $onClean = NULL): array {
     $started = hrtime(TRUE);
@@ -95,7 +96,7 @@ final class UploadPolicy {
       }
     }
     if ($slot === NULL) {
-      return $this->result('unchecked', (string) $this->t('File uploads are busy. Try again in a moment.'));
+      return $this->result('unchecked', (string) $this->t('File uploads are busy. Try again in a moment.'), NULL, TRUE);
     }
     $quarantine = FALSE;
     $input = FALSE;
@@ -205,10 +206,10 @@ final class UploadPolicy {
   /**
    * Builds a structured inspection result.
    *
-   * @return array{message: ?string, verdict: string, digest: ?string}
-   *   Upload message, machine verdict and digest.
+   * @return array{message: ?string, verdict: string, digest: ?string, retry: bool}
+   *   Upload message, machine verdict, digest, and retry flag.
    */
-  private function result(string $verdict, ?string $message, ?string $digest = NULL): array {
+  private function result(string $verdict, ?string $message, ?string $digest = NULL, bool $retry = FALSE): array {
     switch ($verdict) {
       case 'clean':
       case 'rejected':
@@ -222,6 +223,7 @@ final class UploadPolicy {
       'message' => $message,
       'verdict' => $verdict,
       'digest' => $digest,
+      'retry' => $retry,
     ];
   }
 
