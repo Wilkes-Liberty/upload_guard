@@ -291,6 +291,54 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * Quarantine leaves a rejected symlink and its target in place.
+   */
+  public function testQuarantineRefusesSymlink(): void {
+    $file = $this->storeFile('alias.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $this->assertSame('rejected', $this->rowFor((int) $file->id())['verdict']);
+    $outside = $this->directory . '/outside.com';
+    file_put_contents($outside, $this->eicarBytes());
+    $this->assertTrue(unlink($this->directory . '/public/alias.com'));
+    $this->assertTrue(symlink($outside, $this->directory . '/public/alias.com'));
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(0, $moved['quarantined']);
+    $this->assertGreaterThan(0, $moved['failed']);
+    $this->assertTrue(is_link($this->directory . '/public/alias.com'));
+    $this->assertFileExists($outside);
+    $this->assertSame($this->eicarBytes(), file_get_contents($outside));
+    $reloaded = File::load($file->id());
+    $this->assertNotNull($reloaded);
+    $this->assertSame('public://alias.com', $reloaded->getFileUri());
+  }
+
+  /**
+   * A leftover public copy keeps the row unquarantined until removal succeeds.
+   */
+  public function testQuarantineKeepsRejectedWhenPublicCopyRemains(): void {
+    $rejected = $this->storeFile('bad.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $public = $this->directory . '/public';
+    $this->assertTrue(chmod($public, 0555));
+    try {
+      $moved = $this->rescan()->quarantineRejected();
+      $this->assertSame(0, $moved['quarantined']);
+      $this->assertSame(1, $moved['failed']);
+      $this->assertFileExists($public . '/bad.com');
+      $this->assertArrayNotHasKey('quarantined', $this->rowFor((int) $rejected->id()));
+    }
+    finally {
+      chmod($public, 0700);
+    }
+    $retried = $this->rescan()->quarantineRejected();
+    $this->assertSame(['quarantined' => 1, 'failed' => 0], $retried);
+    $this->assertFileDoesNotExist($public . '/bad.com');
+    $this->assertTrue($this->rowFor((int) $rejected->id())['quarantined']);
+  }
+
+  /**
    * A queue item from a discarded run does not scan the replacement run.
    */
   public function testStaleQueueItemLeavesCurrentRunUntouched(): void {

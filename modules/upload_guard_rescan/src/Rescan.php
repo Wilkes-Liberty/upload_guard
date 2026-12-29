@@ -176,6 +176,9 @@ final class Rescan {
       $moved = 0;
       $failed = 0;
       foreach ($this->verdicts()->getAll() as $key => $row) {
+        if (!$this->lock->acquire(self::LOCK, $this->lockLease())) {
+          throw new \RuntimeException('Rescan lock expired.');
+        }
         $row = is_array($row) ? $row : [];
         if (($row['verdict'] ?? '') !== 'rejected' || !empty($row['quarantined'])) {
           continue;
@@ -344,12 +347,18 @@ final class Rescan {
       throw new \RuntimeException();
     }
 
-    $leftover = $source ?? $this->fileSystem->realpath($originUri);
-    if (is_string($leftover) && $leftover !== '' && is_file($leftover) && !is_link($leftover)) {
+    $leftover = $this->unresolvedPath($originUri);
+    if ($leftover === NULL || is_link($leftover)) {
+      throw new \RuntimeException();
+    }
+    if (is_file($leftover)) {
       $originReal = realpath($leftover);
       $destinationReal = realpath($destination);
-      if (is_string($originReal) && is_string($destinationReal) && $originReal !== $destinationReal) {
-        unlink($leftover);
+      if (!is_string($originReal) || !is_string($destinationReal)) {
+        throw new \RuntimeException();
+      }
+      if ($originReal !== $destinationReal && (!@unlink($leftover) || is_file($leftover) || is_link($leftover))) {
+        throw new \RuntimeException();
       }
     }
   }
@@ -369,11 +378,36 @@ final class Rescan {
    * Resolves a local regular file path, or NULL when the URI is unusable.
    */
   private function localPath(string $uri): ?string {
-    $path = $this->fileSystem->realpath($uri);
-    if (!is_string($path) || $path === '' || is_link($path) || !is_file($path)) {
+    $path = $this->unresolvedPath($uri);
+    if ($path === NULL || is_link($path) || !is_file($path)) {
       return NULL;
     }
     return $path;
+  }
+
+  /**
+   * Returns the local path for a URI without following a final symlink.
+   */
+  private function unresolvedPath(string $uri): ?string {
+    if ($uri === '' || str_contains($uri, "\0")) {
+      return NULL;
+    }
+    $scheme = StreamWrapperManager::getScheme($uri);
+    $target = StreamWrapperManager::getTarget($uri);
+    if (!is_string($scheme) || $scheme === '' || !is_string($target) || $target === '') {
+      return NULL;
+    }
+    if (str_contains($target, '..') || str_starts_with($target, '/') || str_contains($target, '\\')) {
+      return NULL;
+    }
+    if (!in_array($scheme, ['public', 'private', 'temporary'], TRUE)) {
+      return NULL;
+    }
+    $root = $this->fileSystem->realpath($scheme . '://');
+    if (!is_string($root) || $root === '') {
+      return NULL;
+    }
+    return $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $target);
   }
 
   /**
