@@ -8,7 +8,9 @@ from the last completed file ID. Quarantine is a separate Drush command and
 permission. A scanner outage is recorded as unchecked. A batch holds the
 run lock for every file in that batch, a reset refuses while that lock is
 held, and a quarantine retry removes a leftover public copy after the
-private URI was already saved.
+private URI was already saved. Temporary symlinks are recorded as
+unchecked. `drush upload-guard:rescan --process` retries when scan slots
+are busy or another process holds the run lock.
 
 ## 1.0.0-beta1
 

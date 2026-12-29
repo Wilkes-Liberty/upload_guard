@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\upload_guard_rescan\Drush\Commands;
 
+use Drupal\Core\Queue\DelayedRequeueException;
 use Drupal\upload_guard_rescan\Rescan;
 use Drush\Attributes as CLI;
 use Drush\Commands\AutowireTrait;
@@ -32,8 +33,15 @@ final class RescanCommands extends DrushCommands {
   public function rescan(array $options = ['reset' => FALSE, 'process' => FALSE]): int {
     $report = $this->rescan->start((bool) $options['reset']);
     if ($options['process']) {
-      while ($this->rescan->processBatch()) {
-      }
+      do {
+        try {
+          $batch = $this->rescan->processBatch();
+        }
+        catch (DelayedRequeueException $e) {
+          sleep(max(1, $e->getDelay()));
+          $batch = 1;
+        }
+      } while ($batch > 0);
       $report = $this->rescan->progress();
     }
     $payload = $report + ['results' => $this->rescan->reports()];

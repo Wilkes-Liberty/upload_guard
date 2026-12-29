@@ -418,6 +418,59 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * A regular temporary file is still inspected after path checks.
+   */
+  public function testTemporaryRegularFileIsInspected(): void {
+    $directory = 'temporary://rescan-files-' . bin2hex(random_bytes(4));
+    $this->assertTrue($this->container->get('file_system')->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY));
+    $uri = $directory . '/keep.txt';
+    file_put_contents($uri, 'harmless');
+    $file = File::create([
+      'uri' => $uri,
+      'filename' => 'keep.txt',
+      'status' => 1,
+    ]);
+    $file->save();
+    try {
+      $this->contentBoundScanner();
+      $this->drain();
+      $this->assertSame('clean', $this->rowFor((int) $file->id())['verdict']);
+      $this->assertSame('harmless', file_get_contents($uri));
+    }
+    finally {
+      $this->container->get('file_system')->deleteRecursive($directory);
+    }
+  }
+
+  /**
+   * A temporary symlink is unchecked and is not scanned through its target.
+   */
+  public function testTemporarySymlinkIsUnchecked(): void {
+    $directory = 'temporary://rescan-links-' . bin2hex(random_bytes(4));
+    $this->assertTrue($this->container->get('file_system')->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY));
+    $prepared = $this->container->get('file_system')->realpath($directory);
+    $this->assertIsString($prepared);
+    $outside = $this->directory . '/temporary-target.txt';
+    $this->assertNotFalse(file_put_contents($outside, 'harmless'));
+    $this->assertTrue(symlink($outside, $prepared . '/alias.txt'));
+    $file = File::create([
+      'uri' => $directory . '/alias.txt',
+      'filename' => 'alias.txt',
+      'status' => 1,
+    ]);
+    $file->save();
+    try {
+      $this->contentBoundScanner();
+      $this->drain();
+      $this->assertSame('unchecked', $this->rowFor((int) $file->id())['verdict']);
+      $this->assertSame('harmless', file_get_contents($outside));
+    }
+    finally {
+      $this->container->get('file_system')->deleteRecursive($directory);
+    }
+  }
+
+  /**
    * An interrupted reset starts over instead of reusing leftover verdicts.
    */
   public function testInterruptedResetStartsOver(): void {

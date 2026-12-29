@@ -251,7 +251,7 @@ final class Rescan {
     $uri = (string) $file->getFileUri();
     $scheme = StreamWrapperManager::getScheme($uri);
     $local = is_string($scheme) ? $this->unresolvedPath($uri) : NULL;
-    if (is_string($scheme) && $scheme !== 'temporary' && ($local === NULL || is_link($local))) {
+    if (is_string($scheme) && ($local === NULL || is_link($local))) {
       $this->store([
         'fid' => $fid,
         'scheme' => $scheme,
