@@ -15,6 +15,11 @@ use Symfony\Component\DependencyInjection\Reference;
 final class UploadHandlerDecoratorPass implements CompilerPassInterface {
 
   /**
+   * Outer wrapper. Other upload scanners decorate the same service at 0.
+   */
+  public const DECORATION_PRIORITY = 100;
+
+  /**
    * {@inheritdoc}
    */
   public function process(ContainerBuilder $container): void {
@@ -27,7 +32,7 @@ final class UploadHandlerDecoratorPass implements CompilerPassInterface {
     }
     $container->register($id, VerifiedUploadHandler::class)
       ->setPublic(TRUE)
-      ->setDecoratedService('file.upload_handler', $id . '.inner', 100)
+      ->setDecoratedService('file.upload_handler', $id . '.inner', self::DECORATION_PRIORITY)
       ->setArguments([
         new Reference($id . '.inner'),
         new Reference(UploadValidationSubscriber::class),

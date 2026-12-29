@@ -77,7 +77,9 @@ final class FinalHandlerDecoratorTest extends GuardTestBase {
     );
     $handler = $this->container->get('file.upload_handler');
     $this->assertInstanceOf(VerifiedUploadHandler::class, $handler);
-    $inner = (new \ReflectionProperty($handler, 'inner'))->getValue($handler);
+    $innerProperty = new \ReflectionProperty($handler::class, 'inner');
+    $this->assertTrue($innerProperty->isPublic() || $innerProperty->isProtected());
+    $inner = $innerProperty->getValue($handler);
     $this->assertInstanceOf(SecureFileUploadHandler::class, $inner);
     $legacy = version_compare(\Drupal::VERSION, '11.0.0', '<') ? [FALSE] : [];
     $path = $this->directory . '/private/input';
