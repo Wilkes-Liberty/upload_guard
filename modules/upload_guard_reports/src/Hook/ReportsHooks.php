@@ -26,7 +26,9 @@ final class ReportsHooks {
     }
     $report = Url::fromRoute('upload_guard_reports.coverage')->toString();
     $output = '<p>' . $this->t('Upload Guard Reports shows scanner readiness, scan limits, optional integrations and configured file fields at <a href=":url">Reports → Upload Guard coverage</a> (<code>/admin/reports/upload-guard</code>). The page does not contact scanners or inspect user files.', [':url' => $report]) . '</p>';
-    $output .= '<p>' . $this->t('Only accounts with the <em>View Upload Guard coverage</em> permission can open the report. Grant that permission only to trusted operators. Restrict access is enabled on the permission.') . '</p>';
+    $output .= '<p>' . $this->t('Only accounts with the <em>@permission</em> permission can open the report. Grant that permission only to trusted operators. Restrict access is enabled on the permission.', [
+      '@permission' => $this->t('View Upload Guard coverage'),
+    ]) . '</p>';
     return $output;
   }
 
