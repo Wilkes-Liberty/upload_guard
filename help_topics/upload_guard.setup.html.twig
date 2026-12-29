@@ -20,4 +20,8 @@ top_level: true
   <summary>{% trans %}4. Verify delivery{% endtrans %}</summary>
   <p>{% trans %}Enable Private Downloads only after checking existing private routes. Test anonymous denial, an authorized download and a changed file. Public files and custom delivery routes need separate controls.{% endtrans %}</p>
 </details>
+<details>
+  <summary>{% trans %}5. Review existing files{% endtrans %}</summary>
+  <p>{% trans %}New uploads are scanned automatically. Files stored before Upload Guard was enabled are not. Enable Upload Guard Rescan and run drush upload-guard:rescan --process on a test copy. The report lists file ID, scheme, verdict and digest only. Quarantine is a separate command.{% endtrans %}</p>
+</details>
 <p>{{ help_route_link(destination, 'system.status') }}</p>

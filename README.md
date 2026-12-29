@@ -137,7 +137,10 @@ and keeps its scanner service. Otherwise Upload Guard registers its own subscrib
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
 The module adds no roles or permissions. Existing attachments can be edited
-without rescanning them. Uninstalling Upload Guard restores ClamAV's
+without rescanning them. Enable `upload_guard_rescan` and run
+`drush upload-guard:rescan --process` to review those files. The report
+lists file ID, scheme, verdict, digest and scanner signature. Quarantine
+is a separate command. Uninstalling Upload Guard restores ClamAV's
 validation subscriber if ClamAV remains enabled.
 
 Upload Guard copies local input into a restricted temporary file outside
@@ -310,6 +313,7 @@ drain pending work before removing a queue worker.
 | upload_guard_downloads | Core private downloads | Access denial, successful delivery and scanner outage |
 | upload_guard_signed | Account-specific private links | Expiry, changed content and revoked access |
 | upload_guard_quarantine | Deferred processing through cron | Isolated intake, queue latency, retries and cleanup |
+| upload_guard_rescan | Review files stored before enablement | Report-only verdicts, resume after interrupt, explicit quarantine |
 | upload_guard_flysystem | Imports from trusted mounts | Source authorization, exact size and collision refusal |
 | upload_guard_s3fs | Verified S3 File System destinations | Private bucket policy, checksums and conditional creation |
 | file_gate_upload_guard | [File Gate](https://www.drupal.org/project/file_gate) responses | Revocation, expiry, changed bytes and single-use behavior |

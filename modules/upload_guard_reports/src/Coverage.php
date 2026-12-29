@@ -54,6 +54,7 @@ final class Coverage extends ControllerBase {
       'upload_guard_s3fs' => $this->t('S3 File System writes'),
       'upload_guard_flysystem' => $this->t('Flysystem imports'),
       'upload_guard_quarantine' => $this->t('Deferred inspection'),
+      'upload_guard_rescan' => $this->t('Existing file rescan'),
       'upload_guard_downloads' => $this->t('Private downloads'),
       'upload_guard_signed' => $this->t('Signed links'),
       'upload_guard_audit_chain' => $this->t('Audit Chain rejection logging'),

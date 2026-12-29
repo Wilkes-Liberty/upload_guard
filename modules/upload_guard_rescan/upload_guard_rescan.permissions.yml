@@ -1,0 +1,8 @@
+view upload guard rescan:
+  title: 'View Upload Guard rescan results'
+  description: 'See verdicts for existing files. The report does not include paths or file contents.'
+  restrict access: true
+quarantine upload guard files:
+  title: 'Quarantine files rejected by Upload Guard rescan'
+  description: 'Move rejected files out of download locations. This never runs during a report-only rescan.'
+  restrict access: true

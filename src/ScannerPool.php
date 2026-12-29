@@ -98,6 +98,37 @@ final class ScannerPool {
   }
 
   /**
+   * Returns a scanner signature token without paths or file contents.
+   */
+  public function signature(): string {
+    $ids = Settings::get($this->settingsKey, [])['scanners'] ?? ['clamav'];
+    if (!is_array($ids) || !$ids) {
+      return 'none';
+    }
+    $parts = [];
+    foreach ($ids as $id) {
+      if (!is_string($id) || $id === '') {
+        continue;
+      }
+      if ($id === 'clamav') {
+        try {
+          $version = $this->scanner?->version();
+        }
+        catch (\Throwable) {
+          $version = NULL;
+        }
+        $normalized = is_string($version) ? trim(preg_replace('/\s+/', ' ', $version) ?? '') : '';
+        $parts[] = $normalized !== '' && preg_match('~^ClamAV\s+\S+/\d+/.+$~D', $normalized)
+          ? $normalized
+          : 'clamav';
+        continue;
+      }
+      $parts[] = $id;
+    }
+    return $parts ? implode('|', $parts) : 'none';
+  }
+
+  /**
    * Checks the daemon policy and UTC signature date.
    */
   private function clamavHealth(int $hours): string {
