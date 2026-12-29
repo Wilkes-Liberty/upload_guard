@@ -60,7 +60,8 @@ final class HelpAndRescanUxTest extends UploadGuardFunctionalTestBase {
     $this->assertSession()->pageTextContains('does not contact scanners or change files');
     $this->assertSession()->responseNotContains('private://');
     $this->assertSession()->responseNotContains('/var/lib/clamav');
-    $file = dirname(__DIR__, 2) . '/modules/upload_guard_rescan/config/optional/tour.tour.upload_guard_rescan.yml';
+    $file = dirname(__DIR__, 3) . '/modules/upload_guard_rescan/config/optional/tour.tour.upload_guard_rescan.yml';
+    $this->assertFileExists($file);
     $data = Yaml::parseFile($file);
     foreach ($data['tips'] as $id => $tip) {
       $this->assertIsString($tip['selector']);

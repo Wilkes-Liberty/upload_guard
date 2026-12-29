@@ -200,7 +200,8 @@ final class Rescan {
   private function record(int $fid): void {
     $existing = $this->verdicts()->get((string) $fid);
     if (is_array($existing)) {
-      $this->advance($fid, NULL);
+      $verdict = isset($existing['verdict']) && is_string($existing['verdict']) ? $existing['verdict'] : 'unchecked';
+      $this->advance($fid, $verdict);
       return;
     }
     $file = $this->files()->load($fid);
@@ -387,9 +388,7 @@ final class Rescan {
    * Returns file storage.
    */
   private function files(): FileStorageInterface {
-    $storage = $this->entityTypes->getStorage('file');
-    assert($storage instanceof FileStorageInterface);
-    return $storage;
+    return $this->entityTypes->getStorage('file');
   }
 
   /**

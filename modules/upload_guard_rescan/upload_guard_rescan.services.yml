@@ -2,6 +2,9 @@ services:
   logger.channel.upload_guard_rescan:
     parent: logger.channel_base
     arguments: ['upload_guard_rescan']
+  Drupal\upload_guard_rescan\Hook\RescanHooks:
+    arguments:
+      - '@router.route_provider'
   Drupal\upload_guard_rescan\Rescan:
     arguments:
       - '@upload_guard.policy'

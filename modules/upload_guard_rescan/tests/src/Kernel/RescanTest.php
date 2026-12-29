@@ -107,19 +107,42 @@ final class RescanTest extends GuardTestBase {
     $this->contentBoundScanner();
     $rescan = $this->rescan();
     $rescan->start();
-    $this->assertSame(2, $rescan->processBatch());
+    $batch = $rescan->processBatch();
+    $this->assertSame(2, $batch);
     $this->assertSame('running', $rescan->progress()['status']);
     $this->assertCount(2, $rescan->reports());
     $first = array_column($rescan->reports(), 'fid');
     $this->assertSame([(int) $files[0]->id(), (int) $files[1]->id()], $first);
 
     $rescan->start();
-    while ($rescan->processBatch()) {
-    }
+    do {
+      $batch = $rescan->processBatch();
+    } while ($batch > 0);
     $this->assertSame('finished', $rescan->progress()['status']);
     $ids = array_column($rescan->reports(), 'fid');
     $this->assertSame(array_map(static fn(FileInterface $file): int => (int) $file->id(), $files), $ids);
     $this->assertSame(5, array_sum($rescan->progress()['counts']));
+  }
+
+  /**
+   * A stored verdict whose cursor never advanced is counted once on resume.
+   */
+  public function testResumeCountsStoredVerdict(): void {
+    $file = $this->storeFile('once.txt', 'ok');
+    $this->contentBoundScanner();
+    $rescan = $this->rescan();
+    $rescan->start();
+    $this->container->get('keyvalue')->get('upload_guard_rescan.verdicts')->set((string) $file->id(), [
+      'fid' => (int) $file->id(),
+      'scheme' => 'public',
+      'verdict' => 'clean',
+      'digest' => hash('sha256', 'ok'),
+      'signature' => 'clamav',
+    ]);
+    $this->assertSame(1, $rescan->processBatch());
+    $this->assertSame(1, $rescan->progress()['counts']['clean']);
+    $this->assertCount(1, $rescan->reports());
+    $this->assertSame((int) $file->id(), $rescan->progress()['cursor']);
   }
 
   /**
@@ -266,7 +289,7 @@ final class RescanTest extends GuardTestBase {
    * Missing Audit Chain does not fail a run and writes no file payload.
    */
   public function testAuditChainAbsenceDoesNotFail(): void {
-    $this->assertFalse($this->container->has('upload_guard_audit_chain.delivery'));
+    $this->assertFalse($this->container->get('module_handler')->moduleExists('upload_guard_audit_chain'));
     $this->storeFile('plain.txt', 'harmless');
     $this->contentBoundScanner();
     $this->drain();
@@ -362,8 +385,9 @@ final class RescanTest extends GuardTestBase {
   private function drain(): void {
     $rescan = $this->rescan();
     $rescan->start();
-    while ($rescan->processBatch()) {
-    }
+    do {
+      $batch = $rescan->processBatch();
+    } while ($batch > 0);
   }
 
   /**

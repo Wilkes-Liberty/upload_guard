@@ -141,18 +141,17 @@ final class UploadPolicy {
       $copy->setFileUri($quarantine);
       $copy->setFilename('upload.bin');
       $copy->setSize($size);
-      $blocked = (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.');
       // Check the same snapshot between engines. A provider cannot alter the
       // copy or its metadata for a later provider.
       foreach (array_keys($checks) as $id) {
         if (hrtime(TRUE) - $started > $limits['@seconds'] * 1_000_000_000) {
-          return $this->result('unchecked', $blocked, $digest);
+          return $this->result('unchecked', (string) $this->t('The file inspection took too long. Try again later.'), $digest);
         }
-        $outcome = $this->pool->outcome($id, clone $copy);
+        $scan = $this->pool->verdict($id, clone $copy);
         $current = hash_file('sha256', $quarantine);
-        if ($outcome !== 'clean' || !is_string($current) || !hash_equals($digest, $current)) {
-          $verdict = $outcome === 'infected' || !is_string($current) || !hash_equals($digest, $current) ? 'rejected' : 'unchecked';
-          return $this->result($verdict, $blocked, $digest);
+        if ($scan !== 'clean' || !is_string($current) || !hash_equals($digest, $current)) {
+          $verdict = $scan === 'infected' || !is_string($current) || !hash_equals($digest, $current) ? 'rejected' : 'unchecked';
+          return $this->result($verdict, $this->refusal($scan), $digest);
         }
       }
       // Reopen by path so a replaced source inode cannot inherit the verdict.
@@ -191,6 +190,16 @@ final class UploadPolicy {
       }
       $this->lock->release($slot);
     }
+  }
+
+  /**
+   * Returns the user-facing refusal for a non-clean scanner verdict.
+   */
+  private function refusal(string $verdict): string {
+    return match ($verdict) {
+      'unavailable' => (string) $this->t('The security scanner is temporarily unavailable, please try again later.'),
+      default => (string) $this->t('The file did not pass the security check. Choose a different file or contact the site administrator for help.'),
+    };
   }
 
   /**

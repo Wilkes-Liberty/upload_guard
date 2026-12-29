@@ -1,0 +1,8 @@
+name: 'Upload Guard final handler fixture'
+type: module
+description: 'Replaces file.upload_handler with a final class before Verified Storage decorates it.'
+package: Testing
+hidden: true
+core_version_requirement: ^10.3 || ^11
+dependencies:
+  - drupal:file

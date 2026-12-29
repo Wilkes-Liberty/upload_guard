@@ -46,6 +46,10 @@ final class GuardedFileSystem implements FileSystemInterface {
    * {@inheritdoc}
    */
   public function move($source, $destination, $fileExists = FileExists::Rename) {
+    if ($this->writer()->publishBoundUpload((string) $destination)) {
+      $this->discardSource((string) $source, (string) $destination);
+      return $destination;
+    }
     return $this->writer()->transfer($source, $destination, $fileExists, TRUE);
   }
 
@@ -53,11 +57,29 @@ final class GuardedFileSystem implements FileSystemInterface {
    * {@inheritdoc}
    */
   public function moveUploadedFile($filename, $uri) {
+    if ($this->writer()->publishBoundUpload($uri)) {
+      return TRUE;
+    }
     if (!is_uploaded_file($filename)) {
       return FALSE;
     }
     $this->writer()->transfer($filename, $uri, FileExists::Replace, TRUE);
     return TRUE;
+  }
+
+  /**
+   * Removes a local source after the verified snapshot has been published.
+   */
+  private function discardSource(string $source, string $destination): void {
+    $from = $this->inner->realpath($source);
+    if ($from === FALSE) {
+      $from = str_contains($source, '://') ? FALSE : $source;
+    }
+    $to = $this->inner->realpath($destination);
+    if (!is_string($from) || $from === '' || is_link($from) || !is_file($from) || $from === $to) {
+      return;
+    }
+    unlink($from);
   }
 
   /**

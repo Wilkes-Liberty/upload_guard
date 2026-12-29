@@ -5,9 +5,12 @@
  * Adds integrity conditions to verified uploads through S3 File System.
  */
 
+use Drupal\upload_guard_s3fs\Hook\S3fsHooks;
+
 /**
  * Implements hook_s3fs_upload_params_alter().
  */
+#[\Drupal\Core\Hook\Attribute\LegacyHook]
 function upload_guard_s3fs_s3fs_upload_params_alter(array &$params): void {
-  \Drupal::service('upload_guard_storage.remote')->protect($params);
+  \Drupal::classResolver()->getInstanceFromDefinition(S3fsHooks::class)->s3fsUploadParamsAlter($params);
 }

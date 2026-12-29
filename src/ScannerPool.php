@@ -66,35 +66,34 @@ final class ScannerPool {
    * Requires an explicit clean result from one previously checked scanner.
    */
   public function clean(string $id, FileInterface $file): bool {
-    return $this->outcome($id, $file) === 'clean';
+    return $this->verdict($id, $file) === 'clean';
   }
 
   /**
-   * Returns clean, infected or unchecked for one previously checked scanner.
+   * Returns the fail-closed verdict from one previously checked scanner.
    *
-   * An outage, unknown result or missing engine is unchecked, never clean.
+   * @return string
+   *   One of clean, infected or unavailable.
    */
-  public function outcome(string $id, FileInterface $file): string {
+  public function verdict(string $id, FileInterface $file): string {
     if ($id === 'clamav') {
       if (!$this->scanner) {
-        return 'unchecked';
+        return 'unavailable';
       }
-      $result = $this->scanner->scan($file);
-      return match ($result) {
+      return match ($this->scanner->scan($file)) {
         Scanner::FILE_IS_CLEAN => 'clean',
         Scanner::FILE_IS_INFECTED => 'infected',
-        default => 'unchecked',
+        default => 'unavailable',
       };
     }
     $entity = $this->registry[substr($id, 10)] ?? NULL;
     if (!$entity || !$entity->status()) {
-      return 'unchecked';
+      return 'unavailable';
     }
-    $outcome = $entity->scan($file)->getOutcome();
-    return match ($outcome) {
+    return match ($entity->scan($file)->getOutcome()) {
       ScanOutcome::CLEAN => 'clean',
       ScanOutcome::INFECTED => 'infected',
-      default => 'unchecked',
+      ScanOutcome::UNCHECKED, ScanOutcome::UNKNOWN => 'unavailable',
     };
   }
 

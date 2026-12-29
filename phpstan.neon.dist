@@ -19,10 +19,17 @@ parameters:
       reportUnmatched: false
     -
       identifier: attribute.notFound
-      message: '#LegacyRequirementsHook#'
-      path: upload_guard.install
+      message: '#(LegacyRequirementsHook|LegacyHook|Hook)#'
+      reportUnmatched: false
+    -
+      identifier: class.notFound
+      message: '#Drupal\\Core\\Hook\\Attribute\\#'
       reportUnmatched: false
     -
       identifier: class.notFound
       path: tests/src/Functional/WebformUploadTest.php
+      reportUnmatched: false
+    -
+      identifier: class.notFound
+      message: '#Drupal\\Core\\Extension\\Requirement\\RequirementSeverity#'
       reportUnmatched: false

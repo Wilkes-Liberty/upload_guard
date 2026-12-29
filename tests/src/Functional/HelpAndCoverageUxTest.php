@@ -58,6 +58,21 @@ final class HelpAndCoverageUxTest extends UploadGuardFunctionalTestBase {
   }
 
   /**
+   * The reports submodule help page explains the coverage report and access.
+   */
+  public function testReportsHelpPage(): void {
+    $account = $this->drupalCreateUser(['access help pages']);
+    $this->drupalLogin($account);
+    $this->drupalGet('/admin/help/upload_guard_reports');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->pageTextContains('Reports → Upload Guard coverage');
+    $this->assertSession()->linkByHrefExists('/admin/reports/upload-guard');
+    $this->assertSession()->pageTextContains('View Upload Guard coverage');
+    $this->assertSession()->pageTextContains('/admin/reports/upload-guard');
+    $this->assertSession()->pageTextContains('trusted operators');
+  }
+
+  /**
    * Every packaged coverage Tour selector matches the rendered coverage page.
    */
   public function testTourSelectorsMatchCoveragePage(): void {
