@@ -110,6 +110,7 @@ final class RescanTest extends GuardTestBase {
     $this->contentBoundScanner();
     $rescan = $this->rescan();
     $rescan->start();
+    $this->assertSame((int) $files[4]->id(), $rescan->progress()['through']);
     $batch = $rescan->processBatch();
     $this->assertSame(2, $batch);
     $this->assertSame('running', $rescan->progress()['status']);
@@ -621,6 +622,88 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * A run stops at the highest file ID captured when it started.
+   */
+  public function testRunStopsAtInventoryCeiling(): void {
+    $prior = $this->storeFile('prior.txt', 'ok');
+    $this->contentBoundScanner();
+    $rescan = $this->rescan();
+    $rescan->start();
+    $later = $this->storeFile('later.txt', 'ok');
+    do {
+      $batch = $rescan->processBatch();
+    } while ($batch > 0);
+    $this->assertSame('finished', $rescan->progress()['status']);
+    $ids = array_column($rescan->reports(), 'fid');
+    $this->assertSame([(int) $prior->id()], $ids);
+    $this->assertNotContains((int) $later->id(), $ids);
+    $this->assertSame((int) $prior->id(), $rescan->progress()['through']);
+    $this->assertSame(1, array_sum($rescan->progress()['counts']));
+  }
+
+  /**
+   * Audit Chain records start, finish and counts without file payload.
+   */
+  public function testAuditChainRecordsStartFinishAndCounts(): void {
+    $this->storeFile('plain.txt', 'harmless');
+    $this->contentBoundScanner();
+    /** @var object{calls: list<array{0: string, 1: string, 2: array}>} $audit */
+    $audit = $this->recordingAudit();
+    $rescan = $this->rescanWithAudit($audit);
+    $rescan->start();
+    do {
+      $batch = $rescan->processBatch();
+    } while ($batch > 0);
+    $this->assertSame('finished', $rescan->progress()['status']);
+    $this->assertCount(2, $audit->calls);
+    $this->assertSame('upload_guard', $audit->calls[0][0]);
+    $this->assertSame('rescan_started', $audit->calls[0][1]);
+    $this->assertSame([
+      'clean' => 0,
+      'rejected' => 0,
+      'unchecked' => 0,
+    ], $audit->calls[0][2]);
+    $this->assertSame('upload_guard', $audit->calls[1][0]);
+    $this->assertSame('rescan_finished', $audit->calls[1][1]);
+    $this->assertSame([
+      'clean' => 1,
+      'rejected' => 0,
+      'unchecked' => 0,
+    ], $audit->calls[1][2]);
+    $encoded = json_encode($audit->calls, JSON_THROW_ON_ERROR);
+    $this->assertStringNotContainsString($this->directory, $encoded);
+    $this->assertStringNotContainsString('plain.txt', $encoded);
+    $this->assertStringNotContainsString('public://', $encoded);
+    $this->assertStringNotContainsString('harmless', $encoded);
+  }
+
+  /**
+   * An Audit Chain outage leaves the rescan verdict in place.
+   */
+  public function testAuditChainOutageDoesNotFailRun(): void {
+    $file = $this->storeFile('plain.txt', 'harmless');
+    $this->contentBoundScanner();
+    $audit = new class {
+
+      /**
+       * Rejects every Audit Chain write.
+       */
+      public function log(string $channel, string $operation, array $metadata = []): void {
+        throw new \RuntimeException('audit unavailable');
+      }
+
+    };
+    $rescan = $this->rescanWithAudit($audit);
+    $rescan->start();
+    do {
+      $batch = $rescan->processBatch();
+    } while ($batch > 0);
+    $this->assertSame('finished', $rescan->progress()['status']);
+    $this->assertSame('clean', $this->rowFor((int) $file->id())['verdict']);
+    $this->assertSame('public://plain.txt', File::load($file->id())?->getFileUri());
+  }
+
+  /**
    * Operators with the rescan permission can open the report; others cannot.
    */
   public function testReportPermissionBoundary(): void {
@@ -723,7 +806,7 @@ final class RescanTest extends GuardTestBase {
   /**
    * Builds a rescan service that uses the given lock backend.
    */
-  private function rescanWithLock(LockBackendInterface $lock): Rescan {
+  private function rescanWithLock(LockBackendInterface $lock, mixed $audit = NULL): Rescan {
     return new Rescan(
       $this->container->get('upload_guard.policy'),
       $this->container->get('upload_guard.scanners'),
@@ -736,7 +819,41 @@ final class RescanTest extends GuardTestBase {
       $this->container->get('datetime.time'),
       $this->container->get('config.factory'),
       $this->container->get('logger.channel.upload_guard_rescan'),
+      $audit,
     );
+  }
+
+  /**
+   * Builds a rescan service that records Audit Chain calls.
+   */
+  private function rescanWithAudit(object $audit): Rescan {
+    return $this->rescanWithLock($this->container->get('lock'), $audit);
+  }
+
+  /**
+   * Captures channel, operation and metadata from Audit Chain.
+   *
+   * @return object
+   *   Test double with a public $calls list of log arguments.
+   */
+  private function recordingAudit(): object {
+    return new class {
+
+      /**
+       * Recorded log arguments.
+       *
+       * @var list<array{0: string, 1: string, 2: array}>
+       */
+      public array $calls = [];
+
+      /**
+       * Records one Audit Chain write.
+       */
+      public function log(string $channel, string $operation, array $metadata = []): void {
+        $this->calls[] = [$channel, $operation, $metadata];
+      }
+
+    };
   }
 
   /**

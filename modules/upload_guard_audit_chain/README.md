@@ -45,6 +45,16 @@ an already decided item add nothing. Metadata is the verdict, policy id
 `upload_guard.quarantine`, scheme `private` and size bucket. The opaque
 tracking identifier is not stored.
 
+## Existing file rescan
+
+When [Upload Guard Rescan](../upload_guard_rescan/README.md) is also
+enabled, a run adds `rescan_started` when the inventory begins and
+`rescan_finished` when it reaches the captured file ID ceiling. Both
+operations use channel `upload_guard`. Finish metadata stores only the
+`clean`, `rejected` and `unchecked` counts. Entries omit file IDs, paths,
+digests and scanner output. A logging failure leaves the rescan result
+in place.
+
 ## Withheld File Gate responses
 
 Sites that also enable [File Gate Upload Guard](../../README.md#file-gate-upload-guard)
@@ -70,7 +80,8 @@ no permissions or public endpoints.
 If logging fails, the original decision stands. The module attempts
 to log a generic error on `upload_guard_audit_chain` for validation,
 package, storage and quarantine events, or
-`file_gate_upload_guard` for delivery.
+`file_gate_upload_guard` for delivery. Rescan records its own error on
+`upload_guard_rescan` when the bridge cannot write.
 There is no retry queue. A surrounding database rollback can also remove an
 entry. The integration uses the site's ordinary [Audit Chain](https://www.drupal.org/project/audit_chain) signing policy.
 

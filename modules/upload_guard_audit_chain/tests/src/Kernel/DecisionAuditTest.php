@@ -152,6 +152,7 @@ final class DecisionAuditTest extends GuardTestBase {
     self::assertSame(['package_accepted, package_refused', 'Recorded'], $events['Private package inspection']);
     self::assertSame(['storage_refused', 'Recorded'], $events['Verified storage refusal']);
     self::assertSame(['quarantine_approved, quarantine_withheld', 'Recorded'], $events['Quarantine decision']);
+    self::assertSame(['rescan_started, rescan_finished', 'Off'], $events['Existing file rescan']);
     self::assertSame(['file_gate_mint_withheld, file_gate_download_withheld', 'Off'], $events['Withheld File Gate mint or download']);
     $html = (string) $this->container->get('renderer')->renderInIsolation($report);
     self::assertStringContainsString('id="upload-guard-coverage-audit"', $html);

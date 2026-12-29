@@ -41,4 +41,4 @@ tips:
     weight: 4
     position: auto
     selector: '#upload-guard-coverage-audit'
-    body: '<p>When Audit Chain is enabled, this table lists the events that are recorded: rejected uploads, withheld File Gate responses, package inspections, verified-storage refusals and quarantine decisions. Each event adds one entry. Entries never include filenames, paths, digests or scanner output. A logging failure does not change the security decision.</p>'
+    body: '<p>When Audit Chain is enabled, this table lists the events that are recorded: rejected uploads, withheld File Gate responses, package inspections, verified-storage refusals, quarantine decisions and existing-file rescan start and finish. Each event adds one entry. Entries never include filenames, paths, digests or scanner output. A logging failure does not change the security decision.</p>'

@@ -67,6 +67,7 @@ final class Rescan {
           'run_id' => bin2hex(random_bytes(16)),
           'status' => 'resetting',
           'cursor' => 0,
+          'through' => $this->ceiling(),
           'counts' => [
             'clean' => 0,
             'rejected' => 0,
@@ -83,7 +84,7 @@ final class Rescan {
         $this->queue()->createQueue();
         $progress['status'] = 'running';
         $this->state->set(self::STATE, $progress);
-        $this->audit('rescan_started');
+        $this->audit('rescan_started', $progress['counts']);
       }
       $this->enqueue();
       return $this->sanitize($progress);
@@ -119,6 +120,7 @@ final class Rescan {
       $ids = $this->files()->getQuery()
         ->accessCheck(FALSE)
         ->condition('fid', (int) $progress['cursor'], '>')
+        ->condition('fid', (int) $progress['through'], '<=')
         ->sort('fid')
         ->range(0, $this->batchSize())
         ->execute();
@@ -153,6 +155,7 @@ final class Rescan {
       'run_id' => NULL,
       'status' => 'idle',
       'cursor' => 0,
+      'through' => 0,
       'counts' => [
         'clean' => 0,
         'rejected' => 0,
@@ -261,6 +264,8 @@ final class Rescan {
       ]);
       return;
     }
+    // inspect() is the upload-validation wrapper around examine(). Rescan
+    // needs the machine verdict and digest, so it uses the same inspect path.
     $staged = clone $file;
     if (is_string($local) && is_file($local)) {
       $staged->setFileUri($local);
@@ -493,7 +498,7 @@ final class Rescan {
           $metadata[$key] = (int) $counts[$key];
         }
       }
-      $this->audit->log('upload_guard_rescan', $operation, $metadata);
+      $this->audit->log('upload_guard', $operation, $metadata);
     }
     catch (\Throwable) {
       try {
@@ -514,6 +519,7 @@ final class Rescan {
       'run_id' => isset($progress['run_id']) && is_string($progress['run_id']) ? $progress['run_id'] : NULL,
       'status' => isset($progress['status']) && is_string($progress['status']) ? $progress['status'] : 'idle',
       'cursor' => (int) ($progress['cursor'] ?? 0),
+      'through' => (int) ($progress['through'] ?? 0),
       'counts' => [
         'clean' => (int) ($counts['clean'] ?? 0),
         'rejected' => (int) ($counts['rejected'] ?? 0),
@@ -558,6 +564,21 @@ final class Rescan {
    */
   private function batchSize(): int {
     return max(1, min(100, (int) $this->configFactory->get('upload_guard_rescan.settings')->get('batch_size') ?: 25));
+  }
+
+  /**
+   * Returns the highest managed file ID present when the run started.
+   *
+   * Later uploads stay out of this inventory, matching Content Doctor's
+   * bounded resume: a busy site cannot keep extending an in-flight scan.
+   */
+  private function ceiling(): int {
+    $ids = $this->files()->getQuery()
+      ->accessCheck(FALSE)
+      ->sort('fid', 'DESC')
+      ->range(0, 1)
+      ->execute();
+    return (int) (reset($ids) ?: 0);
   }
 
   /**

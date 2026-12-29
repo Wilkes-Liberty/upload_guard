@@ -1,6 +1,6 @@
 name: Upload Guard Audit Chain
 type: module
-description: 'Record rejected uploads, package inspections, storage refusals, quarantine decisions and withheld File Gate responses in Audit Chain.'
+description: 'Record rejected uploads, package inspections, storage refusals, quarantine decisions, rescan runs and withheld File Gate responses in Audit Chain.'
 package: Security
 core_version_requirement: ^11.4
 dependencies:
