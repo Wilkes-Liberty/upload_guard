@@ -6,97 +6,35 @@
  */
 
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\Url;
-use Drupal\upload_guard\Status;
+use Drupal\upload_guard\Hook\UploadGuardHooks;
 
 /**
  * Implements hook_help().
  */
+#[\Drupal\Core\Hook\Attribute\LegacyHook]
 function upload_guard_help($route_name, RouteMatchInterface $route_match): ?string {
-  if ($route_name !== 'help.page.upload_guard') {
-    return NULL;
-  }
-  $output = '<p>' . t('Upload Guard requires a clean result from every selected scanner when Drupal validates a new file. Unchecked or changed files are rejected.') . '</p>';
-  $routes = \Drupal::service('router.route_provider')->getRoutesByNames(['help.help_topic']);
-  if ($routes) {
-    $output .= '<p>' . t('See <a href=":url">Verifying upload and download protection</a> for setup, access and verification.', [
-      ':url' => Url::fromRoute('help.help_topic', ['id' => 'upload_guard.setup'])->toString(),
-    ]) . '</p>';
-  }
-  else {
-    $output .= '<p>' . t('See the help topic Verifying upload and download protection for setup, access and verification.') . '</p>';
-  }
-  return $output;
+  return _upload_guard_hooks()->help((string) $route_name, $route_match);
 }
 
 /**
  * Implements hook_runtime_requirements().
  */
+#[\Drupal\Core\Hook\Attribute\LegacyHook]
 function upload_guard_runtime_requirements(): array {
-  $policy = \Drupal::service('upload_guard.policy');
-  $report = \Drupal::service(Status::class)->report();
-  $ready = $report['ready'];
-  $severity = $ready ? 0 : 2;
-  $enum = 'Drupal\Core\Extension\Requirement\RequirementSeverity';
-  $messages = [
-    'ready' => t('Ready'),
-    'invalid_byte_limit' => t('Set the maximum upload size between 1 byte and 1 GiB.'),
-    'invalid_selection' => t('Choose at least one scanner and remove duplicate or invalid IDs.'),
-    'missing' => t('Install the scanner and verify its ID.'),
-    'disabled' => t('Enable the scanner.'),
-    'allows_unchecked' => t('Configure ClamAV to block unchecked files.'),
-    'unsupported_transport' => t('Choose a TCP or Unix socket connection.'),
-    'invalid_signature_date' => t('Check the daemon version response and UTC clock.'),
-    'future_signatures' => t('Check the server and daemon clocks.'),
-    'stale_signatures' => t('Update the signature database.'),
-    'unavailable' => t('Check the scanner connection and configuration.'),
-  ];
-  $checks = [];
-  foreach ($report['scanner_checks'] as $id => $code) {
-    $checks[] = t('@id — @message', ['@id' => $id, '@message' => $messages[$code]]);
-  }
-  if (!$report['validation_ready']) {
-    $checks[] = t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
-  }
-  $checks[] = $report['verified_storage']
-    ? t('Verified storage covers Drupal uploads and filesystem service writes.')
-    : t('Verified storage is off. Review imports and writes that bypass validation.');
-  if ($report['s3fs_enabled']) {
-    $checks[] = t('S3 File System protection is enabled. Verify bucket access and conditional writes separately.');
-  }
-  $checks[] = t('Upload limit in bytes: @bytes. Concurrent scans: @slots. Time limit in seconds: @seconds.', $policy->limits());
-  if (isset($report['scanner_checks']['clamav'])) {
-    $checks[] = t('Maximum ClamAV signature age in hours: @hours.', $policy->limits());
-  }
-  return [
-    'upload_guard' => [
-      'title' => t('Upload Guard'),
-      'value' => $ready ? t('Ready') : t('Protection unavailable'),
-      'severity' => enum_exists($enum) ? $enum::from($severity) : $severity,
-      'description' => [
-        '#theme' => 'item_list',
-        '#items' => $checks,
-      ],
-    ],
-  ];
+  return _upload_guard_hooks()->runtimeRequirements();
 }
 
 /**
  * Implements hook_cron().
  */
+#[\Drupal\Core\Hook\Attribute\LegacyHook]
 function upload_guard_cron(): void {
-  $ready = \Drupal::service(Status::class)->report()['ready'];
-  $state = \Drupal::state();
-  $previous = $state->get('upload_guard.ready');
-  // Record transitions only, without file names or daemon details.
-  if ($previous === $ready) {
-    return;
-  }
-  $state->set('upload_guard.ready', $ready);
-  if (!$ready) {
-    \Drupal::logger('upload_guard')->error('Upload Guard readiness failed. Review the status report before accepting uploads.');
-  }
-  elseif ($previous === FALSE) {
-    \Drupal::logger('upload_guard')->notice('Upload Guard readiness checks have recovered.');
-  }
+  _upload_guard_hooks()->cron();
+}
+
+/**
+ * Returns the shared hook implementation service.
+ */
+function _upload_guard_hooks(): UploadGuardHooks {
+  return \Drupal::classResolver()->getInstanceFromDefinition(UploadGuardHooks::class);
 }

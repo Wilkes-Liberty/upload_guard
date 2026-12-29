@@ -239,9 +239,36 @@ final class UploadGuardTest extends GuardTestBase {
     $first = $policy->inspect($file);
     $second = $policy->inspect($file);
     $this->assertSame('The file could not be inspected. Try again later.', $first);
-    $this->assertStringContainsString('did not pass the security check', $second);
+    $this->assertSame('The security scanner is temporarily unavailable, please try again later.', $second);
+    $this->assertStringNotContainsString('did not pass the security check', $first . $second);
     $this->assertStringNotContainsString('daemon reset', $first);
     $this->assertStringNotContainsString($path, $first . $second);
+  }
+
+  /**
+   * An unreachable scanner refuses the upload with a distinct user message.
+   */
+  public function testScannerDownMessage(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path]);
+    $this->scanner()->expects($this->once())->method('scan')->willReturn(Scanner::FILE_IS_UNCHECKED);
+    $violations = $this->container->get('file.validator')->validate($file, []);
+    $this->assertCount(1, $violations);
+    $this->assertSame('The security scanner is temporarily unavailable, please try again later.', (string) $violations[0]->getMessage());
+    $this->assertStringNotContainsString('did not pass the security check', (string) $violations[0]->getMessage());
+  }
+
+  /**
+   * An infected file still uses the security-check message, not an outage.
+   */
+  public function testInfectedUsesSecurityCheckMessage(): void {
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $this->scanner()->expects($this->once())->method('scan')->willReturn(Scanner::FILE_IS_INFECTED);
+    $message = $this->container->get('upload_guard.policy')->inspect(File::create(['uri' => $path]));
+    $this->assertStringContainsString('did not pass the security check', (string) $message);
+    $this->assertStringNotContainsString('temporarily unavailable', (string) $message);
   }
 
   /**

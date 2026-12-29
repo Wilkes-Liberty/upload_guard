@@ -1,0 +1,2 @@
+services:
+  Drupal\upload_guard_reports\Hook\ReportsHooks: {}

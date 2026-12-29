@@ -5,11 +5,12 @@
  * Removes abandoned intake files.
  */
 
-use Drupal\upload_guard_quarantine\Quarantine;
+use Drupal\upload_guard_quarantine\Hook\QuarantineHooks;
 
 /**
  * Implements hook_cron().
  */
+#[\Drupal\Core\Hook\Attribute\LegacyHook]
 function upload_guard_quarantine_cron(): void {
-  \Drupal::service(Quarantine::class)->expire();
+  \Drupal::classResolver()->getInstanceFromDefinition(QuarantineHooks::class)->cron();
 }

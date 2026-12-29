@@ -6,27 +6,19 @@ namespace Drupal\upload_guard_storage;
 
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceProviderBase;
-use Drupal\file\Upload\FileUploadHandler;
-use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
-use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 
 /**
- * Retains core's validators, locking, entity handling and constructor wiring.
+ * Decorates the upload handler after other modules have replaced its class.
  */
 final class UploadGuardStorageServiceProvider extends ServiceProviderBase {
 
   /**
    * {@inheritdoc}
    */
-  public function alter(ContainerBuilder $container): void {
-    $handler = $container->getDefinition('file.upload_handler');
-    if ($handler->getClass() !== FileUploadHandler::class) {
-      throw new \LogicException('Verified storage requires the core upload handler.');
-    }
-    $handler->setClass(VerifiedUploadHandler::class)->addMethodCall('setGuard', [
-      new Reference(UploadValidationSubscriber::class),
-      new Reference(VerifiedWriter::class),
-    ]);
+  public function register(ContainerBuilder $container): void {
+    // Run before Symfony's decorator pass so the wrapper is applied.
+    $container->addCompilerPass(new UploadHandlerDecoratorPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
   }
 
 }

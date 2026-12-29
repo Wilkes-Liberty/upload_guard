@@ -26,7 +26,12 @@ final class VerifiedSnapshot {
   /**
    * Digest of the inspected bytes.
    */
-  private string $digest;
+  private string $digest = '';
+
+  /**
+   * Whether publish() has already written the inspected bytes.
+   */
+  private bool $published = FALSE;
 
   /**
    * Keeps the snapshot beyond the scanner's cleanup without copying it.
@@ -38,6 +43,20 @@ final class VerifiedSnapshot {
     }
     $this->path = $path;
     $this->digest = $digest;
+  }
+
+  /**
+   * Reports whether a scan snapshot is waiting to be published.
+   */
+  public function isRetained(): bool {
+    return $this->path !== NULL;
+  }
+
+  /**
+   * Reports whether inspected bytes were already published.
+   */
+  public function wasPublished(): bool {
+    return $this->published;
   }
 
   /**
@@ -55,6 +74,7 @@ final class VerifiedSnapshot {
     }
     if ($remote && $remote->supports($uri)) {
       $remote->publish($this->path, $this->digest, $uri, $replace);
+      $this->published = TRUE;
       return;
     }
     if (!in_array($parts[1], self::LOCAL_SCHEMES, TRUE)) {
@@ -81,6 +101,7 @@ final class VerifiedSnapshot {
       }
       throw new FileWriteException('Unable to publish the verified file.');
     }
+    $this->published = TRUE;
     // Drop the staging name before core applies destination permissions.
     $this->release();
   }

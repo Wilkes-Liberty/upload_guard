@@ -179,18 +179,16 @@ queue worker and retain no temporary paths across requests.
 
 ## Verified storage
 
-Enable `upload_guard_storage` on sites using core's upload handler and file
-repository with local public, private or temporary storage. I tested forms,
+Enable `upload_guard_storage` to decorate `file.upload_handler`, including when another module has already replaced that service with its own handler, and to check Drupal filesystem writes. I tested forms,
 JSON:API and REST uploads to document Media fields, and managed imports and
 replacements through `file.repository` and its `writeData()` method.
 
 Verified Storage keeps a private hard link to the read-only scan snapshot
 and checks the digest again before publication. It publishes new files with
-a hard link and replaces existing files with an atomic rename. The upload handler keeps core's
-filename, validation, locking and collision decisions. Changes to the
-original after inspection cannot change the bytes published. Use explicit
-file destinations for imports. A refusal raises a file exception or returns
-violations from the handler.
+a hard link and replaces existing files with an atomic rename. The decorator keeps the inner handler's filename, validation, locking and
+collision decisions. Changes to the original after inspection cannot change
+the bytes published. Use explicit file destinations for imports. A refusal
+raises a file exception or returns violations from the handler.
 
 Use a private PHP temporary directory outside the web root on the same
 filesystem as the destination. Only trusted processes should be able to
