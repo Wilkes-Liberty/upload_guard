@@ -9,7 +9,7 @@ use Drupal\Core\DependencyInjection\ServiceProviderBase;
 use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 
 /**
- * Decorates the upload handler after other modules have replaced its class.
+ * Decorates the upload handler after other modules have replaced or wrapped it.
  */
 final class UploadGuardStorageServiceProvider extends ServiceProviderBase {
 

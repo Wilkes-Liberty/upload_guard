@@ -33,3 +33,11 @@ parameters:
       identifier: class.notFound
       message: '#Drupal\\Core\\Extension\\Requirement\\RequirementSeverity#'
       reportUnmatched: false
+    -
+      identifier: method.impossibleType
+      path: tests/src/Kernel/UploadHandlerInterfaceTest.php
+      reportUnmatched: false
+    -
+      identifier: method.alreadyNarrowedType
+      path: tests/src/Kernel/UploadHandlerInterfaceTest.php
+      reportUnmatched: false
