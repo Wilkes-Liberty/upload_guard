@@ -63,9 +63,6 @@ final class Rescan {
     try {
       $progress = $this->progress();
       if ($reset || ($progress['status'] ?? '') !== 'running') {
-        $this->verdicts()->deleteAll();
-        $this->queue()->deleteQueue();
-        $this->queue()->createQueue();
         $progress = [
           'run_id' => bin2hex(random_bytes(16)),
           'status' => 'running',
@@ -78,7 +75,12 @@ final class Rescan {
           'started' => $this->time->getCurrentTime(),
           'finished' => NULL,
         ];
+        // Persist the new cursor before clearing verdicts so an interrupted
+        // reset cannot resume past files that no longer have a stored result.
         $this->state->set(self::STATE, $progress);
+        $this->verdicts()->deleteAll();
+        $this->queue()->deleteQueue();
+        $this->queue()->createQueue();
         $this->audit('rescan_started');
       }
       $this->enqueue();
@@ -322,15 +324,18 @@ final class Rescan {
     $destination = $root . DIRECTORY_SEPARATOR . (int) $file->id() . '.bin';
     $source = $this->localPath($originUri);
     $alreadyMoved = $currentUri === $destinationUri;
+    if (is_link($destination) || !$this->insideRoot($destination, $root)) {
+      throw new \RuntimeException();
+    }
 
     if (!$alreadyMoved) {
       if ($source === NULL) {
         throw new \RuntimeException();
       }
-      if (is_file($destination) && !is_link($destination)) {
+      if (is_file($destination)) {
         chmod($destination, 0600);
       }
-      if (!copy($source, $destination) || !chmod($destination, 0400)) {
+      if (!copy($source, $destination) || is_link($destination) || !chmod($destination, 0400)) {
         throw new \RuntimeException();
       }
       $from = hash_file('sha256', $source);
@@ -343,7 +348,7 @@ final class Rescan {
       $file->setFileUri($destinationUri);
       $file->save();
     }
-    elseif (!is_file($destination) || is_link($destination)) {
+    elseif (!is_file($destination)) {
       throw new \RuntimeException();
     }
 
@@ -382,6 +387,11 @@ final class Rescan {
     if ($path === NULL || is_link($path) || !is_file($path)) {
       return NULL;
     }
+    $scheme = StreamWrapperManager::getScheme($uri);
+    $root = is_string($scheme) ? $this->fileSystem->realpath($scheme . '://') : FALSE;
+    if (!is_string($root) || !$this->insideRoot($path, $root)) {
+      return NULL;
+    }
     return $path;
   }
 
@@ -407,7 +417,35 @@ final class Rescan {
     if (!is_string($root) || $root === '') {
       return NULL;
     }
-    return $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $target);
+    $path = $root;
+    foreach (explode('/', $target) as $part) {
+      if ($part === '' || $part === '.') {
+        return NULL;
+      }
+      $path .= DIRECTORY_SEPARATOR . $part;
+      if (is_link($path)) {
+        return NULL;
+      }
+    }
+    return $path;
+  }
+
+  /**
+   * Returns whether a resolved path stays inside a stream root.
+   */
+  private function insideRoot(string $path, string $root): bool {
+    $base = realpath($root);
+    if (!is_string($base)) {
+      return FALSE;
+    }
+    $resolved = realpath($path);
+    if (!is_string($resolved)) {
+      $resolved = realpath(dirname($path));
+    }
+    if (!is_string($resolved)) {
+      return FALSE;
+    }
+    return $resolved === $base || str_starts_with($resolved, $base . DIRECTORY_SEPARATOR);
   }
 
   /**

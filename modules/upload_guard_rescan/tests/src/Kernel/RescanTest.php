@@ -314,6 +314,48 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
+   * Quarantine refuses a destination path that is already a symlink.
+   */
+  public function testQuarantineRefusesDestinationSymlink(): void {
+    $rejected = $this->storeFile('bad.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $outside = $this->directory . '/keep.txt';
+    file_put_contents($outside, 'keep-me');
+    $directory = 'private://upload-guard-rescan';
+    $this->assertTrue($this->container->get('file_system')->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY));
+    $destination = $this->directory . '/private/upload-guard-rescan/' . $rejected->id() . '.bin';
+    $this->assertTrue(symlink($outside, $destination));
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(0, $moved['quarantined']);
+    $this->assertSame(1, $moved['failed']);
+    $this->assertSame('keep-me', file_get_contents($outside));
+    $this->assertFileExists($this->directory . '/public/bad.com');
+    $this->assertTrue(is_link($destination));
+  }
+
+  /**
+   * Quarantine refuses a rejected URI whose parent directory is a symlink.
+   */
+  public function testQuarantineRefusesParentSymlink(): void {
+    $file = $this->storeFile('nested.com', $this->eicarBytes());
+    $this->contentBoundScanner();
+    $this->drain();
+    $outside = $this->directory . '/outside-dir';
+    mkdir($outside, 0700);
+    file_put_contents($outside . '/nested.com', $this->eicarBytes());
+    $this->assertTrue(unlink($this->directory . '/public/nested.com'));
+    $this->assertTrue(symlink($outside, $this->directory . '/public/nested'));
+    $file->setFileUri('public://nested/nested.com');
+    $file->save();
+    $moved = $this->rescan()->quarantineRejected();
+    $this->assertSame(0, $moved['quarantined']);
+    $this->assertSame(1, $moved['failed']);
+    $this->assertFileExists($outside . '/nested.com');
+    $this->assertTrue(is_link($this->directory . '/public/nested'));
+  }
+
+  /**
    * A leftover public copy keeps the row unquarantined until removal succeeds.
    */
   public function testQuarantineKeepsRejectedWhenPublicCopyRemains(): void {
