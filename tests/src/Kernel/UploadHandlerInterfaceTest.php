@@ -45,12 +45,9 @@ final class UploadHandlerInterfaceTest extends GuardTestBase {
     if (class_exists(FormFileUploader::class)) {
       $this->container->get(FormFileUploader::class);
     }
-    $jsonApi = $this->container->has('jsonapi.file_upload')
-      && class_exists(FileUpload::class)
-      && interface_exists(FileUploadHandlerInterface::class);
-    if ($jsonApi) {
-      $this->container->get('jsonapi.file_upload');
-    }
+    // Drupal 10 injects a concrete handler. Exercise its real constructor
+    // even when the newer handler interface is absent.
+    $this->assertInstanceOf(FileUpload::class, $this->container->get('jsonapi.file_upload'));
   }
 
 }

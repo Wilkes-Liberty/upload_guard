@@ -837,7 +837,7 @@ final class RescanTest extends GuardTestBase {
    *   Test double with a public $calls list of log arguments.
    */
   private function recordingAudit(): object {
-    return new class {
+    return new class() {
 
       /**
        * Recorded log arguments.

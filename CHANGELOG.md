@@ -1,5 +1,17 @@
 # Upload Guard changes
 
+## Unreleased
+
+Verified Storage now works with Drupal 10 JSON:API controllers that require
+the core upload handler class. The decorated service still passes uploads
+through the configured handler before publishing the verified snapshot.
+
+Importers can now set a ZIP profile in code for workflows that need OBJ or
+STL parts and named JSON files. The default file types and limits stay the
+same. A profile cannot override the site's upload limit. Importers must use
+the same profile when previewing and confirming a package and validate each
+file's format.
+
 ## 1.0.0-beta2
 
 Released 2026-12-29.

@@ -6,6 +6,7 @@ namespace Drupal\upload_guard_storage;
 
 use Drupal\Core\File\Exception\FileWriteException;
 use Drupal\Core\File\FileExists;
+use Drupal\file\Upload\FileUploadHandler;
 use Drupal\file\Upload\FileUploadResult;
 use Drupal\file\Upload\UploadedFileInterface;
 use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
@@ -13,13 +14,13 @@ use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
 /**
  * Publishes only the inspected snapshot after the inner handler returns.
  *
- * Drupal 10.3–11.1 have no FileUploadHandlerInterface. This base remains
- * the decorator on those versions. Drupal 11.2+ uses VerifiedUploadHandler,
- * which implements the core interface and types the inner handler.
+ * Older JSON:API controllers require the concrete core upload handler.
+ * Inherit its public contract and delegate uploads to the configured service,
+ * including when another module has supplied a final implementation.
  *
  * @internal
  */
-class VerifiedUploadHandlerBase {
+class VerifiedUploadHandlerBase extends FileUploadHandler {
 
   /**
    * Previous file.upload_handler implementation.
