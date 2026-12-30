@@ -42,6 +42,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
       new TranslatableMarkup('Validation ready'),
       new TranslatableMarkup('Validation ready.'),
     ),
+    'automatic_validation' => new OutputDefinition(
+      'boolean',
+      new TranslatableMarkup('Automatic scans'),
+      new TranslatableMarkup('The configured scope includes ordinary Drupal file validation.'),
+    ),
     'verified_storage' => new OutputDefinition(
       'boolean',
       new TranslatableMarkup('Verified storage'),
@@ -134,9 +139,10 @@ final class GetCoverage extends McpGovernedToolBase {
    */
   private function report(): array {
     $report = $this->statusReader->report();
+    $report['automatic_validation'] = $report['scan_scope'] === 'all';
     return array_intersect_key($report, array_flip([
       'ready', 'scanner_ready', 'validation_ready', 'verified_storage',
-      's3fs_enabled', 'file_gate_enabled',
+      's3fs_enabled', 'file_gate_enabled', 'automatic_validation',
     ]));
   }
 

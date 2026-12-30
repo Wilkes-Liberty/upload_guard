@@ -41,7 +41,7 @@ final class UploadGuardHooks {
     if ($route_name !== 'help.page.upload_guard') {
       return NULL;
     }
-    $output = '<p>' . $this->t('Upload Guard requires a clean result from every selected scanner when Drupal validates a new file. Unchecked or changed files are rejected.') . '</p>';
+    $output = '<p>' . $this->t('By default, Upload Guard requires a clean result from every selected scanner when Drupal validates a new file. Administrators can limit scanning to explicit integrations. Unchecked or changed files are rejected.') . '</p>';
     $settings = Url::fromRoute('upload_guard.settings');
     if ($settings->access()) {
       $output .= '<p>' . $this->t('Set upload limits and check scanner readiness under <a href=":url">Configuration → Media → Upload Guard</a>.', [':url' => $settings->toString()]) . '</p>';
@@ -70,6 +70,9 @@ final class UploadGuardHooks {
     if (!$report['validation_ready']) {
       $checks[] = $this->t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
     }
+    $checks[] = $report['scan_scope'] === 'integrations'
+      ? $this->t('Only explicit integrations request scans. Ordinary file validation skips automatic scans.')
+      : $this->t('All new files are checked during Drupal validation.');
     $checks[] = $report['verified_storage']
       ? $this->t('Verified storage covers Drupal uploads and filesystem service writes.')
       : $this->t('Verified storage is off. Review imports and writes that bypass validation.');

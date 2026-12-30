@@ -34,3 +34,13 @@ function upload_guard_update_10001(): void {
     ])->save();
   }
 }
+
+/**
+ * Keep automatic scanning enabled on sites upgrading from 1.0.
+ */
+function upload_guard_update_10002(): void {
+  $config = \Drupal::configFactory()->getEditable('upload_guard.settings');
+  if ($config->get('scan_scope') === NULL) {
+    $config->set('scan_scope', 'all')->save();
+  }
+}

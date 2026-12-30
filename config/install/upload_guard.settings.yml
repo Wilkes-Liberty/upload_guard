@@ -1,3 +1,4 @@
+scan_scope: all
 maximum_bytes: 0
 signature_max_age_hours: 48
 max_concurrent_scans: 2

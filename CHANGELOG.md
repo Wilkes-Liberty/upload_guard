@@ -1,5 +1,14 @@
 # Upload Guard changes
 
+## 1.1.0
+
+[Issue 13](https://git.drupalcode.org/project/upload_guard/-/work_items/13)
+adds a [scan scope setting](README.md#choose-which-uploads-to-scan).
+New and upgraded sites keep automatic scanning. A trusted administrator
+can limit checks to explicit integrations. Verified storage still scans its
+writes. Run database updates, rebuild caches and check the effective scope
+before testing uploads with the scanner online and offline.
+
 ## 1.0.0
 
 [Upload Guard](https://www.drupal.org/project/upload_guard) checks new

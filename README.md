@@ -1,6 +1,6 @@
 # Upload Guard
 
-Upload Guard requires a clean result from every selected scanner when
+By default, Upload Guard requires a clean result from every selected scanner when
 Drupal validates a new file.
 The optional [File Gate](https://www.drupal.org/project/file_gate) integration runs on Drupal 11.4 or later within 11.x.
 
@@ -20,6 +20,37 @@ required scanner prevents the upload before reopening submissions. See the [chan
 With core Help enabled, open **Help → Verifying upload and download protection**
 (`/admin/help/topic/upload_guard.setup`). The walkthrough explains setup,
 access and verification. The instructions below also work without Help.
+
+## Choose which uploads to scan
+
+Under **Configuration → Media → Upload Guard**, a user with
+**Administer Upload Guard settings** can choose the scan scope.
+
+- **All new files during Drupal validation** is the default on new sites
+  and upgrades. Keep it for general upload protection.
+- **Explicit integrations only** skips automatic scans during ordinary file
+  validation. Drupal still applies its field rules. Upload Guard replaces
+  the [ClamAV](https://www.drupal.org/project/clamav) validation listener,
+  so that listener will also skip ordinary uploads. Review existing coverage
+  before switching. The setting applies to all integrations that request
+  checks, regardless of file extension, form or user.
+
+For example, [3D Models](https://www.drupal.org/project/models_3d) can request
+a scan of a scene archive and its parts while a document field continues
+to use Drupal validation. With the scanner offline, confirm the scene import
+fails and the document field still enforces its usual rules. Only use this
+scope if other uploads can proceed without an automatic scan.
+
+Both modes enforce explicit calls to `upload_guard.policy` and
+`upload_guard.package`. Verified Storage still scans uploads and filesystem
+writes when enabled. Do not enable it for an imports-only deployment.
+An unchecked file never receives a clean verdict.
+
+To lock this choice in `settings.php`, set
+`$settings['upload_guard']['scan_scope'] = 'integrations';` or use
+`'all'` to require automatic scanning. Missing or unrecognized values retain
+automatic scanning. Remove the override to use the saved configuration.
+Rebuild caches and check `scan_scope` in `drush upload-guard:status`.
 
 ## Set limits in Drupal
 
@@ -169,7 +200,7 @@ and exit code to check a deployment. Exit 0 means the scanner checks and limits
 passed and the expected validation subscriber is registered exactly once without
 a competing Antivirus file constraint.
 Exit 1 means a check failed. The report includes the effective limits and
-the `scanner_checks` map, `verified_storage`, `s3fs_enabled` and
+the effective `scan_scope`, the `scanner_checks` map, `verified_storage`, `s3fs_enabled` and
 `file_gate_enabled`. It does not scan a file.
 If validation is unavailable, check for a missing subscriber or an additional
 file constraint from Antivirus. The report leaves existing protections in

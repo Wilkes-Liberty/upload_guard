@@ -86,6 +86,7 @@ final class Status {
     $validation = $guard === 1 && $original === 0 && !$additional;
     $limits = $this->policy->limits();
     return [
+      'scan_scope' => $this->policy->scanScope(),
       'verified_storage' => $this->modules->moduleExists('upload_guard_storage'),
       's3fs_enabled' => $this->modules->moduleExists('upload_guard_s3fs'),
       'validation_ready' => $validation,

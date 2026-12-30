@@ -3,7 +3,9 @@
 Enable Upload Guard Reports first. The tool checks current scanner readiness
 and validator wiring and reports which storage and delivery integrations are
 enabled. Unlike the [coverage page](../../README.md#coverage-and-diagnostics),
-this check can contact scanners. It returns only status flags. A missing
+this check can contact scanners. It returns only status flags. The
+`automatic_validation` flag indicates whether the configured scope includes
+ordinary Drupal file validation. Check scanner readiness separately. A missing
 scanner means uploads are unavailable. The tool never scans a file, grants
 access to a download or changes policy.
 
