@@ -67,17 +67,17 @@ final class ScanScopeTest extends GuardTestBase {
     $this->assertSame('integrations', $policy->scanScope());
     $this->assertSame('integrations', $this->container->get(Status::class)->coverage()['scan_scope']);
     $this->assertCount(0, $this->validateFile($file)->violations);
-    $received = [];
-    $receive = static function (string $path, string $digest) use (&$received): void {
+    $received = new \ArrayObject();
+    $receive = static function (string $path, string $digest) use ($received): void {
       $received[] = [file_get_contents($path), $digest];
     };
     $this->assertNotNull($policy->inspect($file, $receive));
     $result = $policy->examine($file, $receive);
     $this->assertSame('rejected', $result['verdict']);
     $this->assertNotNull($result['message']);
-    $this->assertSame([], $received);
+    $this->assertSame([], $received->getArrayCopy());
     $this->assertNull($policy->inspect($file, $receive));
-    $this->assertSame([['sample', hash('sha256', 'sample')]], $received);
+    $this->assertSame([['sample', hash('sha256', 'sample')]], $received->getArrayCopy());
   }
 
   /**
@@ -111,20 +111,20 @@ final class ScanScopeTest extends GuardTestBase {
     $file = $this->sample();
     $other = $this->sample('other.txt');
     $guard = $this->container->get(UploadValidationSubscriber::class);
-    $received = [];
+    $received = new \ArrayObject();
     $guard->duringUpload(
       $file->getFileUri(),
-      static function (string $path) use (&$received): void {
+      static function (string $path) use ($received): void {
         $received[] = file_get_contents($path);
       },
-      function () use ($file, $other, &$received): void {
+      function () use ($file, $other, $received): void {
         $this->assertCount(0, $this->validateFile($other)->violations);
         $this->assertCount(1, $this->validateFile($file)->violations);
-        $this->assertSame([], $received);
+        $this->assertSame([], $received->getArrayCopy());
         $this->assertCount(0, $this->validateFile($file)->violations);
       },
     );
-    $this->assertSame(['sample'], $received);
+    $this->assertSame(['sample'], $received->getArrayCopy());
     $this->assertCount(0, $this->validateFile($file)->violations);
   }
 
