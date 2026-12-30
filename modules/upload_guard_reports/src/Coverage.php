@@ -42,6 +42,12 @@ final class Coverage extends ControllerBase {
     $rows = [
       [$this->t('Upload readiness at last cron check'), $lastCheck],
       [
+        $this->t('Scan scope'),
+        $report['scan_scope'] === 'integrations'
+          ? $this->t('Explicit integrations only')
+          : $this->t('All new files during Drupal validation'),
+      ],
+      [
         $this->t('File validation'),
         $report['validation_ready'] ? $this->t('Ready') : $this->t('Check for a missing or duplicate validator.'),
       ],

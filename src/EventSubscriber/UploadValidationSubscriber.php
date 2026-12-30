@@ -55,6 +55,10 @@ final class UploadValidationSubscriber implements EventSubscriberInterface {
       return;
     }
     $callback = $this->receiver ? ($this->receiver)((string) $event->file->getFileUri()) : NULL;
+    // Verified storage needs a clean snapshot even in integrations-only mode.
+    if ($callback === NULL && $this->policy->scanScope() === 'integrations') {
+      return;
+    }
     $message = $this->policy->inspect($event->file, $callback);
     if ($message !== NULL) {
       $event->violations->add(new ConstraintViolation(

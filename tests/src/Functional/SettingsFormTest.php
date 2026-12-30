@@ -63,6 +63,7 @@ final class SettingsFormTest extends UploadGuardFunctionalTestBase {
     $this->assertSame(0, $this->config('upload_guard.settings')->get('maximum_bytes'));
 
     $this->submitForm([
+      'scan_scope' => 'integrations',
       'maximum_bytes' => '32',
       'size_unit' => '1048576',
       'signature_max_age_hours' => '24',
@@ -74,6 +75,7 @@ final class SettingsFormTest extends UploadGuardFunctionalTestBase {
     $assert->fieldValueEquals('maximum_bytes', '32');
     $assert->fieldValueEquals('size_unit', '1048576');
     $config = $this->config('upload_guard.settings');
+    $this->assertSame('integrations', $config->get('scan_scope'));
     $this->assertSame(33554432, $config->get('maximum_bytes'));
     $this->assertSame(24, $config->get('signature_max_age_hours'));
     $this->assertSame(90, $config->get('maximum_seconds'));
@@ -98,6 +100,7 @@ final class SettingsFormTest extends UploadGuardFunctionalTestBase {
       'settings' => [
         'upload_guard' => (object) [
           'value' => [
+            'scan_scope' => 'integrations',
             'maximum_bytes' => 2000,
             'clamav_database_directory' => '/hidden/scanner',
           ],
@@ -122,11 +125,14 @@ final class SettingsFormTest extends UploadGuardFunctionalTestBase {
     $assert->responseNotContains('/hidden/scanner');
     $assert->fieldNotExists('maximum_bytes');
     $assert->fieldNotExists('size_unit');
+    $assert->fieldNotExists('scan_scope');
+    $assert->pageTextContains('Explicit integrations only');
     $assert->fieldNotExists('maximum_seconds');
     $this->submitForm(['max_concurrent_scans' => '4'], 'Save configuration');
     $assert->pageTextContains('The configuration options have been saved.');
     $config = $this->config('upload_guard.settings');
     $this->assertSame(0, $config->get('maximum_bytes'));
+    $this->assertSame('all', $config->get('scan_scope'));
     $this->assertSame(60, $config->get('maximum_seconds'));
     $this->assertSame(4, $config->get('max_concurrent_scans'));
     $this->assertNull($config->get('clamav_database_directory'));
@@ -135,6 +141,7 @@ final class SettingsFormTest extends UploadGuardFunctionalTestBase {
       'settings' => [
         'upload_guard' => (object) [
           'value' => [
+            'scan_scope' => 'all',
             'maximum_bytes' => 0,
             'signature_max_age_hours' => 12,
             'max_concurrent_scans' => 1,

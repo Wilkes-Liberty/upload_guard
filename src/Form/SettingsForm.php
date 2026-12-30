@@ -65,8 +65,39 @@ final class SettingsForm extends ConfigFormBase {
       '#items' => $checks,
     ];
     $form['intro'] = [
-      '#markup' => '<p>' . $this->t('Every required scanner must accept each file. Saving these limits does not install a scanner or allow unchecked uploads. The checks above use the current settings and do not scan a file.') . '</p>',
+      '#markup' => '<p>' . $this->t('Every required scanner must accept each protected file. If a scanner is unavailable, protected uploads stop. The checks above use the current settings and do not scan a file.') . '</p>',
     ];
+    $choices = [
+      'all' => $this->t('All new files during Drupal validation (default)'),
+      'integrations' => $this->t('Explicit integrations only'),
+    ];
+    $locked = $this->policy->isLocked('scan_scope');
+    $form['scan_scope'] = [
+      '#title' => $this->t('Scan scope'),
+      '#description' => $this->t('Choose explicit integrations only if you want to skip automatic scans for ordinary uploads. Upload Guard replaces the ClamAV validation listener, so it will not scan those files either. Drupal field rules still apply. Integrations such as 3D scene imports and verified storage always require clean scans.'),
+    ];
+    if ($locked) {
+      $form['scan_scope'] += [
+        '#type' => 'item',
+        '#markup' => $choices[$report['scan_scope']],
+      ];
+      $form['scope_lock'] = [
+        '#markup' => '<p>' . $this->t('A server setting or configuration override controls the scan scope.') . '</p>',
+      ];
+    }
+    else {
+      $form['scan_scope'] += [
+        '#type' => 'radios',
+        '#options' => $choices,
+        '#required' => TRUE,
+        '#default_value' => $report['scan_scope'],
+      ];
+    }
+    if ($report['verified_storage']) {
+      $form['storage_notice'] = [
+        '#markup' => '<p>' . $this->t('Verified storage is enabled. It still scans Drupal uploads and filesystem writes in both modes.') . '</p>',
+      ];
+    }
     $form['limits'] = [
       '#type' => 'fieldset',
       '#title' => $this->t('Upload limits'),
@@ -155,7 +186,7 @@ final class SettingsForm extends ConfigFormBase {
       $form['reports'] = ['#theme' => 'item_list', '#items' => $links];
     }
     $form = parent::buildForm($form, $form_state);
-    $form['actions']['submit']['#access'] = $editable;
+    $form['actions']['submit']['#access'] = $editable || !$locked;
     return $form;
   }
 
@@ -178,6 +209,9 @@ final class SettingsForm extends ConfigFormBase {
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     $config = $this->config('upload_guard.settings');
+    if (!$this->policy->isLocked('scan_scope') && $form['scan_scope']['#type'] === 'radios') {
+      $config->set('scan_scope', $form_state->getValue('scan_scope'));
+    }
     foreach (['maximum_bytes', 'signature_max_age_hours', 'max_concurrent_scans', 'maximum_seconds'] as $key) {
       if ($this->policy->isLocked($key) || $form['limits'][$key]['#type'] !== 'number') {
         continue;

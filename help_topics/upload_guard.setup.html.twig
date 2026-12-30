@@ -8,6 +8,7 @@ top_level: true
 <details open>
   <summary>{% trans %}1. Prepare the scanner{% endtrans %}</summary>
   <p>{% trans %}On a test copy, configure a supported scanner. Keep the temporary directory outside the web root. Grant Administer Upload Guard settings only to trusted operators.{% endtrans %}</p>
+  <p>{% trans %}Keep the default scan scope to check all new files during Drupal validation. With Explicit integrations only, ordinary uploads skip automatic scans, including the ClamAV validation listener. Field rules still apply. Test an integration with the scanner offline to confirm it rejects unchecked files. Verified storage still scans its writes.{% endtrans %}</p>
   <p>{% trans %}Open Configuration → Media → Upload Guard. Set the maximum file size and select a unit. Check that PHP and the scanner support this size. Review signature age, concurrent scans and the time limit. Save the configuration. Protected uploads remain blocked until a valid size is set and every required scanner is ready.{% endtrans %}</p>
   <p>{% trans %}Server settings and configuration overrides lock individual limits. Contact your site operator to change these values.{% endtrans %}</p>
   <p>{{ help_route_link(settings, 'upload_guard.settings') }}</p>
@@ -26,7 +27,7 @@ top_level: true
 </details>
 <details>
   <summary>{% trans %}5. Review existing files{% endtrans %}</summary>
-  <p>{% trans %}New uploads are scanned automatically. Files stored before Upload Guard was enabled are not. Enable Upload Guard Rescan and run drush upload-guard:rescan --process on a test copy. The run stops at the highest file ID present when it started. The report lists file ID, scheme, verdict and digest only. Quarantine is a separate command.{% endtrans %}</p>
+  <p>{% trans %}The default scope scans new uploads automatically. Files stored before Upload Guard was enabled are not. Enable Upload Guard Rescan and run drush upload-guard:rescan --process on a test copy. The run stops at the highest file ID present when it started. The report lists file ID, scheme, verdict and digest only. Quarantine is a separate command.{% endtrans %}</p>
 </details>
 <details>
   <summary>{% trans %}6. Review recorded events{% endtrans %}</summary>

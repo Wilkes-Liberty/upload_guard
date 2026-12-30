@@ -2,6 +2,13 @@ upload_guard.settings:
   type: config_object
   label: 'Upload Guard settings'
   mapping:
+    scan_scope:
+      type: string
+      label: 'Scan scope'
+      constraints:
+        Choice:
+          - all
+          - integrations
     maximum_bytes:
       type: integer
       label: 'Maximum file size in bytes (zero blocks uploads)'

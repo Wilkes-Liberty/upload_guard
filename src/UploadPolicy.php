@@ -40,6 +40,20 @@ final class UploadPolicy {
   }
 
   /**
+   * Only an explicit choice can narrow automatic file validation.
+   */
+  public function scanScope(): string {
+    $settings = $this->settings->get($this->settingsKey, []);
+    if (!is_array($settings)) {
+      return 'all';
+    }
+    $scope = array_key_exists('scan_scope', $settings)
+      ? $settings['scan_scope']
+      : $this->configFactory?->get('upload_guard.settings')->get('scan_scope');
+    return $scope === 'integrations' ? 'integrations' : 'all';
+  }
+
+  /**
    * Resolves each limit independently, giving server settings priority.
    */
   private function setting(string $name, int $default = 0): int {
