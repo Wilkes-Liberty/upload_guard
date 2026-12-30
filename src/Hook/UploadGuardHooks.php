@@ -42,6 +42,10 @@ final class UploadGuardHooks {
       return NULL;
     }
     $output = '<p>' . $this->t('Upload Guard requires a clean result from every selected scanner when Drupal validates a new file. Unchecked or changed files are rejected.') . '</p>';
+    $settings = Url::fromRoute('upload_guard.settings');
+    if ($settings->access()) {
+      $output .= '<p>' . $this->t('Set upload limits and check scanner readiness under <a href=":url">Configuration → Media → Upload Guard</a>.', [':url' => $settings->toString()]) . '</p>';
+    }
     $routes = $this->routeProvider->getRoutesByNames(['help.help_topic']);
     if ($routes) {
       $output .= '<p>' . $this->t('See <a href=":url">Verifying upload and download protection</a> for setup, access and verification.', [
@@ -62,23 +66,7 @@ final class UploadGuardHooks {
     $report = $this->status->report();
     $ready = $report['ready'];
     $severity = $ready ? 0 : 2;
-    $messages = [
-      'ready' => $this->t('Ready'),
-      'invalid_byte_limit' => $this->t('Set the maximum upload size between 1 byte and 1 GiB.'),
-      'invalid_selection' => $this->t('Choose at least one scanner and remove duplicate or invalid IDs.'),
-      'missing' => $this->t('Install the scanner and verify its ID.'),
-      'disabled' => $this->t('Enable the scanner.'),
-      'allows_unchecked' => $this->t('Configure ClamAV to block unchecked files.'),
-      'unsupported_transport' => $this->t('Choose a TCP or Unix socket connection.'),
-      'invalid_signature_date' => $this->t('Check the daemon version response and UTC clock.'),
-      'future_signatures' => $this->t('Check the server and daemon clocks.'),
-      'stale_signatures' => $this->t('Update the signature database.'),
-      'unavailable' => $this->t('Check the scanner connection and configuration.'),
-    ];
-    $checks = [];
-    foreach ($report['scanner_checks'] as $id => $code) {
-      $checks[] = $this->t('@id — @message', ['@id' => $id, '@message' => $messages[$code]]);
-    }
+    $checks = $this->status->scannerMessages($report['scanner_checks']);
     if (!$report['validation_ready']) {
       $checks[] = $this->t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
     }

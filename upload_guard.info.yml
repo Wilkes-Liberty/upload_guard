@@ -5,3 +5,4 @@ type: module
 core_version_requirement: ^10.3 || ^11
 dependencies:
   - drupal:file
+configure: upload_guard.settings

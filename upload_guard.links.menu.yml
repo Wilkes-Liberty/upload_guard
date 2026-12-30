@@ -1,0 +1,5 @@
+upload_guard.settings:
+  title: 'Upload Guard'
+  description: 'Set upload and scan limits and check scanner readiness.'
+  route_name: upload_guard.settings
+  parent: system.admin_config_media

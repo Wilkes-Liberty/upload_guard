@@ -1,0 +1,4 @@
+administer upload guard settings:
+  title: 'Administer Upload Guard settings'
+  description: 'Change upload limits and review scanner readiness. These limits affect every protected upload.'
+  restrict access: true

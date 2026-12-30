@@ -19,3 +19,18 @@ function upload_guard_requirements($phase): array {
 function upload_guard_uninstall(): void {
   \Drupal::state()->delete('upload_guard.ready');
 }
+
+/**
+ * Provide editable scan limits without copying server overrides into config.
+ */
+function upload_guard_update_10001(): void {
+  $config = \Drupal::configFactory()->getEditable('upload_guard.settings');
+  if ($config->isNew()) {
+    $config->setData([
+      'maximum_bytes' => 0,
+      'signature_max_age_hours' => 48,
+      'max_concurrent_scans' => 2,
+      'maximum_seconds' => 60,
+    ])->save();
+  }
+}

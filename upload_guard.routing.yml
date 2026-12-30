@@ -1,0 +1,9 @@
+upload_guard.settings:
+  path: '/admin/config/media/upload-guard'
+  defaults:
+    _form: '\Drupal\upload_guard\Form\SettingsForm'
+    _title: 'Upload Guard'
+  requirements:
+    _permission: 'administer upload guard settings'
+  options:
+    no_cache: true

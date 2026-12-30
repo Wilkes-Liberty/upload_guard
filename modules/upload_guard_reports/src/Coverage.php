@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\upload_guard_reports;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Url;
 use Drupal\upload_guard\Status;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -77,6 +78,14 @@ final class Coverage extends ControllerBase {
     if ($recorded === FALSE) {
       $build['readiness']['alert'] = [
         '#markup' => '<p>' . $this->t('Upload Guard failed its last cron check. Open Reports → Status report to check current readiness.') . '</p>',
+      ];
+    }
+    $settings = Url::fromRoute('upload_guard.settings');
+    if ($settings->access()) {
+      $build['settings'] = [
+        '#type' => 'link',
+        '#title' => $this->t('Manage upload limits'),
+        '#url' => $settings,
       ];
     }
     $build['status'] = [

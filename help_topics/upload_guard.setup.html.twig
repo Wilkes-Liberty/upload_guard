@@ -2,11 +2,15 @@
 label: 'Verifying upload and download protection'
 top_level: true
 ---
+{% set settings %}{% trans %}Upload Guard settings{% endtrans %}{% endset %}
 {% set destination %}{% trans %}Status report{% endtrans %}{% endset %}
 <p>{% trans %}Expand each step for instructions. If you have access to the status report, you can open it at the end of this guide.{% endtrans %}</p>
 <details open>
   <summary>{% trans %}1. Prepare the scanner{% endtrans %}</summary>
-  <p>{% trans %}On a test copy, configure a supported scanner and an explicit byte limit in server settings. Match PHP and scanner limits. Keep the temporary directory outside the web root.{% endtrans %}</p>
+  <p>{% trans %}On a test copy, configure a supported scanner. Keep the temporary directory outside the web root. Grant Administer Upload Guard settings only to trusted operators.{% endtrans %}</p>
+  <p>{% trans %}Open Configuration → Media → Upload Guard. Set the maximum file size and select a unit. Check that PHP and the scanner support this size. Review signature age, concurrent scans and the time limit. Save the configuration. Protected uploads remain blocked until a valid size is set and every required scanner is ready.{% endtrans %}</p>
+  <p>{% trans %}Server settings and configuration overrides lock individual limits. Contact your site operator to change these values.{% endtrans %}</p>
+  <p>{{ help_route_link(settings, 'upload_guard.settings') }}</p>
 </details>
 <details>
   <summary>{% trans %}2. Check readiness{% endtrans %}</summary>

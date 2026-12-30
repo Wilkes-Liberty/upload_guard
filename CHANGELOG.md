@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Administrators can now set upload limits and check scanner readiness at
+**Configuration → Media → Upload Guard**. Run database updates, rebuild
+caches and grant **Administer Upload Guard settings** to trusted operators.
+Existing server settings take precedence. Protected uploads still require
+an explicit file size limit and a clean result from every required scanner.
+
 Verified Storage now works with Drupal 10 JSON:API controllers that require
 the core upload handler class. The decorated service still passes uploads
 through the configured handler before publishing the verified snapshot.
