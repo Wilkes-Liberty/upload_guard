@@ -55,6 +55,37 @@ final class UploadGuardTest extends GuardTestBase {
   }
 
   /**
+   * Enforces saved values without falling back past a broken override.
+   */
+  public function testSavedLimits(): void {
+    $this->installConfig(['upload_guard']);
+    $this->setSetting('upload_guard', []);
+    $this->scanner()->expects($this->once())->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $policy = $this->container->get('upload_guard.policy');
+    $path = 'temporary://sample.txt';
+    file_put_contents($path, 'sample');
+    $file = File::create(['uri' => $path]);
+    $this->assertFalse($policy->ready());
+    $this->assertNotNull($policy->inspect($file));
+    $config = $this->config('upload_guard.settings');
+    $config->set('maximum_bytes', 5)->set('maximum_seconds', 16)->save();
+    $this->assertTrue($policy->ready());
+    $this->assertNotNull($policy->inspect($file));
+    $config->set('maximum_bytes', 6)->save();
+    $this->assertNull($policy->inspect($file));
+    foreach ([0, NULL, '8MB', 1073741825] as $invalid) {
+      $this->setSetting('upload_guard', ['maximum_bytes' => $invalid]);
+      $this->assertTrue($policy->isLocked('maximum_bytes'));
+      $this->assertSame(16, $policy->limits()['@seconds']);
+      $this->assertFalse($policy->ready());
+      $this->assertNotNull($policy->inspect($file));
+    }
+    $this->setSetting('upload_guard', ['scanners' => []]);
+    $this->assertFalse($policy->ready());
+    $this->assertNotNull($policy->inspect($file));
+  }
+
+  /**
    * Verifies one scan per new validation and no duplicate ClamAV subscriber.
    */
   public function testValidation(): void {

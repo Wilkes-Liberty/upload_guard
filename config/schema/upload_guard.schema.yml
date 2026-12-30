@@ -1,0 +1,32 @@
+upload_guard.settings:
+  type: config_object
+  label: 'Upload Guard settings'
+  mapping:
+    maximum_bytes:
+      type: integer
+      label: 'Maximum file size in bytes (zero blocks uploads)'
+      constraints:
+        Range:
+          min: 0
+          max: 1073741824
+    signature_max_age_hours:
+      type: integer
+      label: 'Maximum ClamAV signature age in hours'
+      constraints:
+        Range:
+          min: 1
+          max: 168
+    max_concurrent_scans:
+      type: integer
+      label: 'Maximum concurrent scans'
+      constraints:
+        Range:
+          min: 1
+          max: 4
+    maximum_seconds:
+      type: integer
+      label: 'Scan time limit in seconds'
+      constraints:
+        Range:
+          min: 1
+          max: 110

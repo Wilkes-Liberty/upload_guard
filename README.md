@@ -11,6 +11,45 @@ With core Help enabled, open **Help → Verifying upload and download protection
 (`/admin/help/topic/upload_guard.setup`). The walkthrough explains setup,
 access and verification. The instructions below also work without Help.
 
+## Set limits in Drupal
+
+1. Enable Upload Guard and configure a scanner on a test site. New protected
+   uploads are blocked until you set a valid file size and every required
+   scanner is ready.
+2. Grant **Administer Upload Guard settings** to trusted operators. Open
+   **Configuration → Media → Upload Guard** (`/admin/config/media/upload-guard`)
+   or select **Configure** on the Extend page. The optional **View Upload
+   Guard coverage** permission grants read access to a separate report.
+3. Enter a whole number and choose a unit. For example, select **32** and
+   **MiB** for a 32 MiB ceiling. Check the limits on the web server, PHP,
+   scanner and upload field. The lowest limit applies.
+4. Set how recently ClamAV must have updated its signatures, how many files
+   can be scanned at once and how long each scan may take. Keep scanner and
+   connection timeouts shorter than this deadline.
+5. Select **Save configuration**. Review the live checks at the top of the
+   page. Saving limits alone cannot make an unavailable scanner ready.
+   Test both an accepted upload and a refused upload before deployment.
+
+If you also administer [ClamAV](https://www.drupal.org/project/clamav),
+select **Configure ClamAV** to open its separate settings. **Review upload
+coverage** opens the optional report for people with permission to view it.
+
+The form stores the size in bytes in `upload_guard.settings`. Export this
+configuration through the site's normal deployment workflow. A new or
+upgraded site starts with a stored ceiling of zero unless it already has
+saved configuration. Existing server settings still apply.
+
+Each value in `$settings['upload_guard']` takes precedence over the matching
+Drupal configuration override, which in turn takes precedence over the saved
+value. The form displays the effective limits and locks each managed value.
+Saving another field keeps the underlying saved value unchanged. Before
+removing an override, verify the value that will take effect, especially
+the byte ceiling. A zero ceiling blocks protected uploads.
+
+Required scanner IDs, connections, signature database paths and storage
+permissions are managed separately. The form cannot exempt a user from
+scanning or accept an unchecked file.
+
 ## Installation and upgrades
 
 Sites using the default [ClamAV](https://www.drupal.org/project/clamav) 2.1 integration must keep the scanner
@@ -46,7 +85,8 @@ when a required one fails.
 1. Install drupal/upload_guard and drupal/clamav ^2.1. Enable clamav.
 2. Configure ClamAV to use a private TCP or Unix socket. Enable scanning,
    block unchecked files and run the daemon in UTC with signature updates.
-3. Set an explicit byte limit in settings.php. This example permits 32 MiB.
+3. Set the file size in Drupal after enabling the module, or manage limits
+   in `settings.php`. This example locks all four limits and permits 32 MiB.
 
    ~~~php
    $settings['upload_guard'] = [
@@ -69,7 +109,9 @@ when a required one fails.
    PHP upload and daemon stream, file and scan limits to the policy. Enable
    alerts for exceeded limits and encrypted archives. Bound archive depth,
    expanded bytes and file counts. A scanner can otherwise skip content.
-5. Enable upload_guard, rebuild caches and check Reports → Status report.
+5. Enable upload_guard and rebuild caches. If the server does not set the
+   byte ceiling, set it under **Configuration → Media → Upload Guard**.
+   Check **Reports → Status report**.
    Test a harmless file and the standard EICAR test file on an isolated site.
 
 A missing or invalid byte ceiling blocks new uploads. The maximum is 1 GiB.
@@ -137,7 +179,7 @@ When ClamAV is enabled, Upload Guard replaces its validation subscriber
 and keeps its scanner service. Otherwise Upload Guard registers its own subscriber.
 New, otherwise valid uploads require one clean result per configured engine.
 Scheme exclusions and scannability exemptions do not bypass this policy.
-The module adds no roles or permissions. Existing attachments can be edited
+The module grants no permissions automatically. Existing attachments can be edited
 without rescanning them. Enable `upload_guard_rescan` and run
 `drush upload-guard:rescan --process` to review those files. The report
 lists file ID, scheme, verdict, digest and scanner signature. Quarantine

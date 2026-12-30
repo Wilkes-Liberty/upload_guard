@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\upload_guard;
 
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Site\Settings;
@@ -26,13 +27,31 @@ final class UploadPolicy {
     private readonly LockBackendInterface $lock,
     private readonly FileSystemInterface $fileSystem,
     private readonly string $settingsKey = 'upload_guard',
+    private readonly ?ConfigFactoryInterface $configFactory = NULL,
   ) {}
 
   /**
-   * Returns server-owned policy settings; no permission bypasses these checks.
+   * Checks whether a server setting or configuration override owns a limit.
+   */
+  public function isLocked(string $name): bool {
+    $settings = $this->settings->get($this->settingsKey, []);
+    return !is_array($settings) || array_key_exists($name, $settings)
+      || $this->configFactory?->get('upload_guard.settings')->hasOverrides($name);
+  }
+
+  /**
+   * Resolves each limit independently, giving server settings priority.
    */
   private function setting(string $name, int $default = 0): int {
-    return (int) ($this->settings->get($this->settingsKey, [])[$name] ?? $default);
+    $settings = $this->settings->get($this->settingsKey, []);
+    if (!is_array($settings)) {
+      return 0;
+    }
+    $value = array_key_exists($name, $settings)
+      ? $settings[$name]
+      : ($this->configFactory?->get('upload_guard.settings')->get($name) ?? $default);
+    // A malformed byte ceiling must never silently enable file uploads.
+    return is_int($value) || (is_string($value) && ctype_digit($value)) ? (int) $value : 0;
   }
 
   /**
@@ -116,7 +135,7 @@ final class UploadPolicy {
       if (!$path || is_link($uri) || !is_file($path)) {
         return $this->result('unchecked', (string) $this->t('The selected file is unavailable. Choose it again and retry the upload.'));
       }
-      $maximum = $this->setting('maximum_bytes');
+      $maximum = $limits['@bytes'];
       $input = fopen($path, 'rb');
       $quarantine = tempnam(sys_get_temp_dir(), 'upload-guard-');
       if (!$input || !$quarantine || !chmod($quarantine, 0600) || str_starts_with($quarantine, DRUPAL_ROOT . DIRECTORY_SEPARATOR)) {

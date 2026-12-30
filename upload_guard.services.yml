@@ -6,7 +6,7 @@ services:
     arguments: ['@?clamav', '@?clamav_config', '@?antivirus_core.scanners', '@datetime.time', '%upload_guard.settings_key%']
   upload_guard.policy:
     class: Drupal\upload_guard\UploadPolicy
-    arguments: ['@upload_guard.scanners', '@settings', '@lock', '@file_system', '%upload_guard.settings_key%']
+    arguments: ['@upload_guard.scanners', '@settings', '@lock', '@file_system', '%upload_guard.settings_key%', '@config.factory']
   Drupal\upload_guard\Status:
     arguments: ['@upload_guard.policy', '@event_dispatcher', '@module_handler', '@entity_type.manager']
   Drupal\upload_guard\DecisionEmitter:

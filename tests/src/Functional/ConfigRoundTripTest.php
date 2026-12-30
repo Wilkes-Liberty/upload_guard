@@ -34,7 +34,9 @@ final class ConfigRoundTripTest extends UploadGuardFunctionalTestBase {
    * Two export/import cycles match and uninstall clears module state.
    */
   public function testExportImportTwiceThenUninstall(): void {
+    $this->config('upload_guard.settings')->set('maximum_bytes', 12345)->save();
     $first = $this->exportSync();
+    $this->assertSame(12345, $first['upload_guard.settings']['maximum_bytes']);
     $this->container->get('config.manager')->getConfigFactory()->reset();
     $this->importSync($first);
     $this->rebuildAll();
@@ -54,6 +56,7 @@ final class ConfigRoundTripTest extends UploadGuardFunctionalTestBase {
     $this->assertFalse($this->container->get('module_handler')->moduleExists('upload_guard'));
     $this->assertNull($this->container->get('state')->get('upload_guard.ready'));
     $this->assertFalse($this->container->get('config.storage')->exists('tour.tour.upload_guard_coverage'));
+    $this->assertFalse($this->container->get('config.storage')->exists('upload_guard.settings'));
   }
 
   /**

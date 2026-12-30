@@ -58,6 +58,22 @@ final class HelpAndCoverageUxTest extends UploadGuardFunctionalTestBase {
   }
 
   /**
+   * Only authorized scanner administrators get the ClamAV configuration link.
+   */
+  public function testScannerSettingsLink(): void {
+    $this->drupalLogin($this->drupalCreateUser(['administer upload guard settings']));
+    $this->drupalGet('/admin/config/media/upload-guard');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->linkByHrefNotExists('/admin/config/media/clamav');
+    $this->drupalLogin($this->drupalCreateUser([
+      'administer upload guard settings',
+      'administer clamav',
+    ]));
+    $this->drupalGet('/admin/config/media/upload-guard');
+    $this->assertSession()->linkByHrefExists('/admin/config/media/clamav');
+  }
+
+  /**
    * The reports submodule help page explains the coverage report and access.
    */
   public function testReportsHelpPage(): void {
