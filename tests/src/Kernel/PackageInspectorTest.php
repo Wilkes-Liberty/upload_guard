@@ -7,6 +7,7 @@ namespace Drupal\Tests\upload_guard\Kernel;
 use Drupal\clamav\Scanner;
 use Drupal\file\Entity\File;
 use Drupal\file\FileInterface;
+use Drupal\upload_guard\PackageProfile;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -169,14 +170,82 @@ final class PackageInspectorTest extends GuardTestBase {
   }
 
   /**
+   * A trusted caller can request more entries without widening other imports.
+   */
+  public function testProfileIsolation(): void {
+    $this->scanner()->method('scan')->willReturn(Scanner::FILE_IS_CLEAN);
+    $service = $this->container->get('upload_guard.package');
+    $parts = ['settings.json' => '{"version":1}'];
+    for ($i = 0; $i < 36; $i++) {
+      $parts["a/b/c/d/e/$i.obj"] = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    }
+    $file = $this->archive($parts);
+    $this->reject($file);
+    $profile = new PackageProfile(['obj', 'stl'], ['settings.json'], 37, 6, 1048576, 1048576);
+    $read = function (array $entries, string $digest) use ($parts): string {
+      $this->assertSame($parts, array_map('file_get_contents', $entries));
+      return $digest;
+    };
+    $digest = $service->inspect($file, $read, NULL, $profile);
+    $this->assertSame($digest, $service->inspect($file, $read, $digest, $profile));
+    $this->reject($file);
+    $this->reject($file, str_repeat('0', 64), $profile);
+    $this->reject($this->archive($parts + ['overflow.obj' => 'x']), NULL, $profile);
+    $this->reject($this->archive(['a/b/c/d/e/f/g.obj' => 'x']), NULL, $profile);
+    $this->reject($this->archive(['nested/settings.json' => '{}']), NULL, $profile);
+    $this->reject($this->archive(['arbitrary.json' => '{}']), NULL, $profile);
+    $this->reject($this->archive(['extra.bin' => 'x']), NULL, $profile);
+    $this->reject($this->archive(['dir/extra.php.obj' => 'x']), NULL, $profile);
+    $this->reject($this->archive(['abc.obj' => "PK\x03\x04hidden"]), NULL, $profile);
+    $this->reject($file, NULL, new PackageProfile(['obj'], ['settings.json'], 37, 6, 1024, 1048576));
+    $this->reject($file, NULL, new PackageProfile(['obj'], ['settings.json'], 37, 6, 1048576, 1024));
+  }
+
+  /**
+   * Site policy still caps a larger profile and individual scans.
+   */
+  public function testProfilePolicy(): void {
+    $this->scanner()->expects($this->never())->method('scan');
+    $file = $this->archive(['data.obj' => 'private']);
+    $this->setSetting('upload_guard', ['maximum_bytes' => 32]);
+    $this->reject($file, NULL, new PackageProfile(['obj'], [], 96, 8, 67108864, 100663296));
+  }
+
+  /**
+   * Invalid provider options must fail rather than fall back to defaults.
+   */
+  public function testInvalidProfile(): void {
+    foreach ([
+      [['php']],
+      [['json']],
+      [['obj'], ['../settings.json']],
+      [['obj'], ['data.php']],
+      [['obj'], [], 97],
+      [['obj'], [], 10, 9],
+      [['obj'], [], 10, 8, 67108865],
+      [['obj'], [], 10, 8, 1024, 100663297],
+      [['obj'], [], 0],
+    ] as $arguments) {
+      try {
+        new PackageProfile(...$arguments);
+      }
+      catch (\InvalidArgumentException $error) {
+        $this->assertNotEmpty($error->getMessage());
+        continue;
+      }
+      $this->fail('An unsupported provider profile was accepted.');
+    }
+  }
+
+  /**
    * Verifies failure before the application receives any file paths.
    */
-  private function reject(FileInterface $file, ?string $expected = NULL): void {
+  private function reject(FileInterface $file, ?string $expected = NULL, ?PackageProfile $profile = NULL): void {
     $service = $this->container->get('upload_guard.package');
     try {
       $service->inspect($file, static function (): void {
         throw new \LogicException('Unverified bytes reached a consumer.');
-      }, $expected);
+      }, $expected, $profile);
     }
     catch (\RuntimeException $exception) {
       $this->assertNotEmpty($exception->getMessage());

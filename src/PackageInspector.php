@@ -14,8 +14,6 @@ use Drupal\upload_guard_storage\RemoteStorageInterface;
  */
 final class PackageInspector {
 
-  private const MAX_BYTES = 33554432;
-  private const MAX_ENTRIES = 32;
   private const MAX_RATIO = 100;
 
   /**
@@ -34,16 +32,18 @@ final class PackageInspector {
    * The callback receives a map of relative names to temporary read-only paths
    * and the archive SHA-256. Paths are valid only during the callback. Supply
    * the preview digest on confirmation. Every invocation repeats all scans.
+   * Use the same trusted profile for preview and confirmation.
    *
    * @throws \RuntimeException
    *   If the private source, package structure or any scan cannot be verified.
    * @throws \Throwable
    *   Exceptions from the application callback propagate after cleanup.
    */
-  public function inspect(FileInterface $archive, \Closure $consume, ?string $expectedDigest = NULL): mixed {
+  public function inspect(FileInterface $archive, \Closure $consume, ?string $expectedDigest = NULL, ?PackageProfile $profile = NULL): mixed {
+    $profile ??= new PackageProfile();
     $limits = $this->policy->limits();
     $deadline = hrtime(TRUE) + $limits['@seconds'] * 1000000000;
-    $maximum = min(self::MAX_BYTES, $limits['@bytes']);
+    $maximum = min($profile->archiveBytes, $limits['@bytes']);
     $size = (int) $archive->getSize();
     $uri = (string) $archive->getFileUri();
     $verdict = GuardDecisionEvent::REFUSED;
@@ -75,13 +75,14 @@ final class PackageInspector {
           throw new \RuntimeException('The package changed. Preview it again.');
         }
         $this->scan($archive, $source, $deadline);
-        $count = $this->entryCount($source, $size);
+        $count = $this->entryCount($source, $size, $profile->entries);
         $opened = $zip->open($source, \ZipArchive::CHECKCONS | \ZipArchive::RDONLY) === TRUE;
         if (!$opened || $zip->numFiles !== $count) {
           throw new \RuntimeException('The ZIP directory is inconsistent.');
         }
         $entries = [];
-        foreach ($this->manifest($zip, $maximum) as $name => $info) {
+        $expanded = min($profile->expandedBytes, $limits['@bytes']);
+        foreach ($this->manifest($zip, $expanded, $profile) as $name => $info) {
           $path = $this->stage($zip->getStream($name), $info['size'], $deadline, $handles);
           if (hash_file('crc32b', $path) !== sprintf('%08x', $info['crc'])) {
             throw new \RuntimeException('A package member failed its checksum.');
@@ -121,17 +122,17 @@ final class PackageInspector {
    *
    * Only single-disk classic ZIPs without archive comments are supported.
    */
-  private function entryCount(string $source, int $size): int {
+  private function entryCount(string $source, int $size, int $entries): int {
     $end = file_get_contents($source, FALSE, NULL, -22);
     if (!$end || !str_starts_with($end, "PK\x05\x06")) {
       throw new \RuntimeException('Use a standard ZIP without an archive comment.');
     }
     $info = unpack('vdisk/vstart/vlocal/vcount/Vlength/Voffset/vcomment', $end, 4);
     if (!$info || $info['disk'] || $info['start'] || $info['comment']
-      || !$info['count'] || $info['count'] > self::MAX_ENTRIES || $info['local'] !== $info['count']
+      || !$info['count'] || $info['count'] > $entries || $info['local'] !== $info['count']
       || $info['length'] > 65536 || $info['offset'] + $info['length'] !== $size - 22
       || file_get_contents($source, FALSE, NULL, 0, 4) !== "PK\x03\x04") {
-      throw new \RuntimeException('Use one standard ZIP with at most 32 entries.');
+      throw new \RuntimeException("Use one standard ZIP with at most $entries entries.");
     }
     return $info['count'];
   }
@@ -139,7 +140,7 @@ final class PackageInspector {
   /**
    * Checks every advertised size, path and type before expanding any member.
    */
-  private function manifest(\ZipArchive $zip, int $remaining): array {
+  private function manifest(\ZipArchive $zip, int $remaining, PackageProfile $profile): array {
     $files = [];
     $seen = [];
     $directories = [];
@@ -151,7 +152,7 @@ final class PackageInspector {
       if ($name !== $zip->getNameIndex($i, \ZipArchive::FL_ENC_RAW)) {
         throw new \RuntimeException('Use unambiguous file names.');
       }
-      $this->checkName($key, $directory, $seen, $directories);
+      $this->checkName($key, $directory, $seen, $directories, $profile->depth);
       if (!$zip->getExternalAttributesIndex($i, $system, $attributes)
         || !in_array(($attributes >> 16) & 0170000, [0, $directory ? 0040000 : 0100000], TRUE)
         || ($attributes & 0x400) || ($info['encryption_method'] ?? -1) !== \ZipArchive::EM_NONE
@@ -164,7 +165,7 @@ final class PackageInspector {
         }
         continue;
       }
-      if (!preg_match('/^[^.]+\.(gltf|bin|png|jpg|jpeg|shp|shx|dbf|prj|cpg)$/D', basename($key))) {
+      if (!$profile->allows($name, $info['size'])) {
         throw new UnsupportedMemberException($name);
       }
       if ($info['size'] < 1 || $info['size'] > $remaining || $info['comp_size'] < 1
@@ -183,10 +184,10 @@ final class PackageInspector {
   /**
    * Rejects aliases, traversal and file-directory collisions in either order.
    */
-  private function checkName(string $key, bool $directory, array &$seen, array &$directories): void {
+  private function checkName(string $key, bool $directory, array &$seen, array &$directories, int $depth): void {
     $parts = explode('/', $key);
-    if (strlen($key) > 240 || count($parts) > 4 || isset($seen[$key]) || (!$directory && isset($directories[$key]))) {
-      throw new \RuntimeException('Choose unique relative names with at most four path components.');
+    if (strlen($key) > 240 || count($parts) > $depth || isset($seen[$key]) || (!$directory && isset($directories[$key]))) {
+      throw new \RuntimeException("Choose unique relative names with at most $depth path components.");
     }
     $prefix = '';
     foreach ($parts as $part) {
