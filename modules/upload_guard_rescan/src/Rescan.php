@@ -356,7 +356,7 @@ final class Rescan {
       if (is_file($destination)) {
         chmod($destination, 0600);
       }
-      if (!copy($source, $destination) || is_link($destination) || !chmod($destination, 0400)) {
+      if (!copy($source, $destination) || !$this->sealCopy($destination)) {
         throw new \RuntimeException();
       }
       $from = hash_file('sha256', $source);
@@ -405,6 +405,14 @@ final class Rescan {
       return '';
     }
     return $origin;
+  }
+
+  /**
+   * Rechecks the file after the write before restricting it to owner reads.
+   */
+  private function sealCopy(string $path): bool {
+    clearstatcache(TRUE, $path);
+    return !is_link($path) && is_file($path) && chmod($path, 0400);
   }
 
   /**

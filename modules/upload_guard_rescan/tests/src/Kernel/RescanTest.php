@@ -493,7 +493,7 @@ final class RescanTest extends GuardTestBase {
   }
 
   /**
-   * A leftover public copy keeps the row unquarantined until removal succeeds.
+   * Quarantine stays incomplete until the leftover public copy is removed.
    */
   public function testQuarantineKeepsRejectedWhenPublicCopyRemains(): void {
     $rejected = $this->storeFile('bad.com', $this->eicarBytes());

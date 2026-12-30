@@ -93,7 +93,7 @@ final class ScannerPool {
     return match ($entity->scan($file)->getOutcome()) {
       ScanOutcome::CLEAN => 'clean',
       ScanOutcome::INFECTED => 'infected',
-      ScanOutcome::UNCHECKED, ScanOutcome::UNKNOWN => 'unavailable',
+      default => 'unavailable',
     };
   }
 

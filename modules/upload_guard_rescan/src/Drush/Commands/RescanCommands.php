@@ -11,7 +11,7 @@ use Drush\Commands\AutowireTrait;
 use Drush\Commands\DrushCommands;
 
 /**
- * Starts report-only rescans and an explicit quarantine action.
+ * Runs a report or an explicit quarantine action on existing files.
  */
 final class RescanCommands extends DrushCommands {
 
