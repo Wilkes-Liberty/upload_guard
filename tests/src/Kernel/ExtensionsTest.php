@@ -198,6 +198,7 @@ final class ExtensionsTest extends GuardTestBase {
     }
     $this->assertArrayNotHasKey('alert', $build['readiness']);
     $this->assertSame('No result recorded', $rows['Upload readiness at last cron check']);
+    $this->assertSame('All new files during Drupal validation', $rows['Scan scope']);
     $this->assertSame('4096', $rows['Maximum file size in bytes']);
     $this->assertSame('168', $rows['Maximum ClamAV signature age in hours']);
     $this->assertSame('4', $rows['Concurrent scan slots']);
