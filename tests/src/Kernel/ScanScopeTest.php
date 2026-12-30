@@ -67,6 +67,7 @@ final class ScanScopeTest extends GuardTestBase {
     $this->assertSame('integrations', $policy->scanScope());
     $this->assertSame('integrations', $this->container->get(Status::class)->coverage()['scan_scope']);
     $this->assertCount(0, $this->validateFile($file)->violations);
+    /** @var \ArrayObject<int, array{string|false, string}> $received */
     $received = new \ArrayObject();
     $receive = static function (string $path, string $digest) use ($received): void {
       $received[] = [file_get_contents($path), $digest];
@@ -111,6 +112,7 @@ final class ScanScopeTest extends GuardTestBase {
     $file = $this->sample();
     $other = $this->sample('other.txt');
     $guard = $this->container->get(UploadValidationSubscriber::class);
+    /** @var \ArrayObject<int, string|false> $received */
     $received = new \ArrayObject();
     $guard->duringUpload(
       $file->getFileUri(),
