@@ -63,6 +63,7 @@ final class Coverage extends ControllerBase {
     ] as $module => $label) {
       $rows[] = [$label, $this->moduleHandler()->moduleExists($module) ? $this->t('Enabled') : $this->t('Off')];
     }
+    $build['#attached']['library'][] = 'upload_guard_reports/coverage';
     $build['readiness'] = [
       '#type' => 'container',
       '#attributes' => [
@@ -193,6 +194,7 @@ final class Coverage extends ControllerBase {
     $build['fields'] = [
       '#type' => 'table',
       '#caption' => $this->t('Configured file and image fields'),
+      '#attributes' => ['class' => ['upload-guard-coverage-fields']],
       '#header' => [$this->t('Field'), $this->t('Storage scheme'), $this->t('Review')],
       '#rows' => $fields,
       '#empty' => $this->t('No configurable file or image fields found.'),

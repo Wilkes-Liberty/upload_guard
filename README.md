@@ -1,9 +1,19 @@
 # Upload Guard
 
 Upload Guard requires a clean result from every selected scanner when
-Drupal validates a new file. It supports Drupal 10.3 and later in the 10.x
-series and Drupal 11.
+Drupal validates a new file.
 The optional [File Gate](https://www.drupal.org/project/file_gate) integration runs on Drupal 11.4 or later within 11.x.
+
+## Core compatibility and upgrades
+
+Use a supported Drupal 11 release for new sites. The base module still
+declares compatibility with Drupal 10.3 and later 10.x releases for sites
+in transition. [Drupal 10 has reached end of life](https://www.drupal.org/project/drupal/releases/10.6.24).
+A fresh install on that branch can fail dependency resolution.
+
+Back up the site, run database updates and rebuild caches. Confirm scanner
+readiness and test a clean file in staging. Check that an unavailable
+required scanner prevents the upload before reopening submissions. See the [change history](CHANGELOG.md).
 
 ## Site builder walkthrough
 

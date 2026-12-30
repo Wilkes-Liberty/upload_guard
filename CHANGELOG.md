@@ -1,12 +1,44 @@
 # Upload Guard changes
 
-## Unreleased
+## 1.0.0
+
+[Upload Guard](https://www.drupal.org/project/upload_guard) checks new
+uploads against the site's required scanners. A missing verdict, stale
+signatures or an unavailable scanner blocks the upload. Existing files
+need a separate [rescan](modules/upload_guard_rescan/README.md).
+
+The coverage report wraps long operation names and field identifiers on
+narrow screens so administrators can read every column without scrolling
+the page sideways.
+
+### Upgrade and verify
+
+- If you use the default [ClamAV](https://www.drupal.org/project/clamav)
+  integration, keep `drupal/clamav:^2.1` in the site's Composer requirements.
+  Follow the [upgrade instructions](README.md#installation-and-upgrades)
+  before updating the lock file.
+- Run Drupal database updates and rebuild caches. The update for sites
+  predating beta4 creates a zero byte limit when no configuration exists.
+  Check the effective limit and any server overrides before accepting
+  uploads. A zero limit blocks uploads.
+- On a test site, check [scanner readiness](README.md#check-readiness)
+  and verify both acceptance and refusal through each enabled upload path.
+  Review the scope of [verified storage](README.md#verified-storage)
+  before enabling additional protections. No new permissions are granted.
+
+## [1.0.0-beta4](https://www.drupal.org/project/upload_guard/releases/1.0.0-beta4)
+
+Released 2026-12-29.
 
 Administrators can now set upload limits and check scanner readiness at
 **Configuration → Media → Upload Guard**. Run database updates, rebuild
 caches and grant **Administer Upload Guard settings** to trusted operators.
 Existing server settings take precedence. Protected uploads still require
 an explicit file size limit and a clean result from every required scanner.
+
+## [1.0.0-beta3](https://www.drupal.org/project/upload_guard/releases/1.0.0-beta3)
+
+Released 2026-12-29.
 
 Verified Storage now works with Drupal 10 JSON:API controllers that require
 the core upload handler class. The decorated service still passes uploads
@@ -32,11 +64,11 @@ batch, a reset refuses while that lock is held, and a quarantine retry
 removes a leftover public copy after the private URI was already saved.
 Temporary symlinks are recorded as unchecked.
 `drush upload-guard:rescan --process` retries when scan slots are busy or
-another process holds the run lock. Audit Chain records `rescan_started`
+another process holds the run lock. [Audit Chain](https://www.drupal.org/project/audit_chain) records `rescan_started`
 and `rescan_finished` with verdict counts when that bridge is present. A
 logging failure leaves the rescan result in place.
 
-The Audit Chain bridge also records private package inspections,
+The [Audit Chain](https://www.drupal.org/project/audit_chain) bridge also records private package inspections,
 verified-storage refusals and quarantine decisions. Entries omit
 filenames, paths, digests and scanner output. A logging failure leaves
 the original decision in place.
@@ -74,7 +106,7 @@ contents, public storage and Flysystem collisions. They also distinguish
 [File Gate](https://www.drupal.org/project/file_gate)
 access denials from scan failures.
 
-The new tests can exercise a local ClamAV daemon, the
+The new tests can exercise a local [ClamAV](https://www.drupal.org/project/clamav) daemon, the
 [Antivirus](https://www.drupal.org/project/antivirus) adapter,
 [Webform](https://www.drupal.org/project/webform) submissions and the
 coverage tour in Claro. They also check recipe installation and recovery
@@ -88,7 +120,7 @@ Rebuild Drupal caches after updating. No new permissions are granted.
 
 ## 1.0.0-alpha3
 
-The coverage report shows the effective ClamAV signature age limit, scan
+The coverage report shows the effective [ClamAV](https://www.drupal.org/project/clamav) signature age limit, scan
 time limit and number of concurrent scans. It lists the last readiness result
 recorded by cron and shows whether rejection logging is enabled.
 Opening the report does not contact scanners. For a live check, open

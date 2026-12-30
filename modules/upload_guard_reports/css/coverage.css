@@ -1,0 +1,9 @@
+/**
+ * @file
+ * Keep long operation and field names readable on narrow screens.
+ */
+
+.upload-guard-coverage-audit,
+.upload-guard-coverage-fields {
+  overflow-wrap: anywhere;
+}
