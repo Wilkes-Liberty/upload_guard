@@ -32,3 +32,4 @@ vlength
 vlocal
 vstart
 ONLYDIR
+noerror

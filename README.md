@@ -181,6 +181,38 @@ checks paths, sizes, checksums and common active content signatures.
 These checks do not replace format validation. Run large jobs in a bounded
 queue worker and retain no temporary paths across requests.
 
+#### Choose a profile for a trusted importer
+
+An importer can pass a `Drupal\upload_guard\PackageProfile` as the fourth
+argument to `inspect()`. Keep the profile in deployment code. Never let a
+form, request parameter or ZIP member select the budget or permitted types.
+Use the same profile for preview and confirmation.
+
+For example, a model importer can limit its review to two mesh formats and
+one named metadata file at the root.
+
+    $profile = new \Drupal\upload_guard\PackageProfile(
+      extensions: ['obj', 'stl'],
+      metadata: ['settings.json'],
+      entries: 48,
+      depth: 6,
+      archiveBytes: 32 * 1024 * 1024,
+      expandedBytes: 48 * 1024 * 1024,
+    );
+    $summary = $inspector->inspect($file, $validate, $previewDigest, $profile);
+
+Choose a subset of the default data extensions or include OBJ and STL.
+JSON files are only permitted by exact root filename and have a 1 MiB
+limit each. The callback must check the metadata schema, required files
+and geometry, including any external references. Setting a profile does
+not enable a format in another module or change any other import.
+
+Limits cannot exceed 96 entries, eight path components, a 64 MiB ZIP and
+96 MiB expanded. The site byte limit applies to both totals. To support the
+48 MiB expansion in this example the site limit must be at least 48 MiB.
+Confirm the corresponding scanner and temporary storage capacity first.
+The same compression ratio, scan deadline and private handling apply.
+
 ## Verified storage
 
 Enable `upload_guard_storage` to decorate `file.upload_handler`, including when another module has already replaced that service with its own handler, and to check Drupal filesystem writes. I tested forms,

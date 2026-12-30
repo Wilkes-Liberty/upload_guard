@@ -4,39 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\upload_guard_storage;
 
-use Drupal\file\Upload\FileUploadHandlerInterface;
-use Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber;
-
-if (!interface_exists(FileUploadHandlerInterface::class)) {
-  class_alias(VerifiedUploadHandlerBase::class, VerifiedUploadHandler::class);
-  return;
-}
-
 /**
- * Decorates any upload handler and publishes only the inspected snapshot.
+ * Publishes verified uploads through the core handler contract.
+ *
+ * The core parent implements FileUploadHandlerInterface on versions that
+ * provide it. Older versions inject the concrete parent into JSON:API.
  */
-final class VerifiedUploadHandler extends VerifiedUploadHandlerBase implements FileUploadHandlerInterface {
-
-  /**
-   * Constructs the decorator around a FileUploadHandlerInterface inner.
-   *
-   * @param \Drupal\file\Upload\FileUploadHandlerInterface $inner
-   *   The previous file.upload_handler implementation.
-   * @param \Drupal\upload_guard\EventSubscriber\UploadValidationSubscriber $guard
-   *   Shared upload protection service.
-   * @param \Drupal\upload_guard_storage\VerifiedWriter $writer
-   *   Publishes the verified snapshot using the configured storage backend.
-   *
-   * phpcs:disable Generic.CodeAnalysis.UselessOverridingMethod.Found
-   */
-  public function __construct(
-    FileUploadHandlerInterface $inner,
-    UploadValidationSubscriber $guard,
-    VerifiedWriter $writer,
-  ) {
-    parent::__construct($inner, $guard, $writer);
-  }
-
-  // phpcs:enable
+final class VerifiedUploadHandler extends VerifiedUploadHandlerBase {
 
 }
