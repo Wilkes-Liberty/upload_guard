@@ -31,8 +31,8 @@ final class ScannerPool {
   /**
    * Returns safe diagnostic codes without paths, responses or credentials.
    */
-  public function health(int $hours): array {
-    $ids = Settings::get($this->settingsKey, [])['scanners'] ?? ['clamav'];
+  public function health(int $hours, ?array $selection = NULL): array {
+    $ids = $selection ?? Settings::get($this->settingsKey, [])['scanners'] ?? ['clamav'];
     if (!is_array($ids) || !$ids || !array_is_list($ids)) {
       return ['configuration' => 'invalid_selection'];
     }

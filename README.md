@@ -52,6 +52,15 @@ To lock this choice in `settings.php`, set
 automatic scanning. Remove the override to use the saved configuration.
 Rebuild caches and check `scan_scope` in `drush upload-guard:status`.
 
+## Package imports
+
+Sites using [3D Models](https://www.drupal.org/project/models_3d) 2.2 or
+another compatible importer can [choose a package policy](docs/package-policies.md).
+Use an existing scanner, [run ClamAV on demand](docs/on-demand.md) or
+authorize an exact ZIP after an independent scan. The policy applies to
+one named integration. Administrators can review readiness and limits
+under **Configuration → Media → Upload Guard**.
+
 ## Set limits in Drupal
 
 1. Enable Upload Guard and configure a scanner on a test site. New protected

@@ -19,6 +19,20 @@ final class UploadPolicy {
   use StringTranslationTrait;
 
   /**
+   * Scanner selection for a single package consumer.
+   */
+  private ?array $selection = NULL;
+
+  /**
+   * Uses a server-provided scanner list without changing the shared policy.
+   */
+  public function forScanners(?array $selection): self {
+    $copy = clone $this;
+    $copy->selection = $selection;
+    return $copy;
+  }
+
+  /**
    * Constructs the upload policy.
    */
   public function __construct(
@@ -95,7 +109,7 @@ final class UploadPolicy {
     if ($limits['@bytes'] < 1 || $limits['@bytes'] > 1024 * 1024 * 1024) {
       return ['configuration' => 'invalid_byte_limit'];
     }
-    return $this->pool->health($limits['@hours']);
+    return $this->pool->health($limits['@hours'], $this->selection);
   }
 
   /**

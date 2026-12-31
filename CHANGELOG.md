@@ -1,5 +1,14 @@
 # Upload Guard changes
 
+## 1.2.0
+
+[Issue 14](https://git.drupalcode.org/project/upload_guard/-/work_items/14)
+adds [package policies](docs/package-policies.md) for compatible importers.
+Operators can select live providers, start a local scanner on demand or
+accept time-limited approvals for independently scanned ZIPs. Existing
+validation settings remain in effect on upgrade. Rebuild caches and check
+the status report before enabling a new policy.
+
 ## 1.1.0
 
 [Issue 13](https://git.drupalcode.org/project/upload_guard/-/work_items/13)

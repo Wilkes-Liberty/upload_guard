@@ -33,3 +33,12 @@ vlocal
 vstart
 ONLYDIR
 noerror
+clamscan
+FreshClam
+scantime
+scansize
+filesize
+nonsecret
+webroot
+SIGNATURES
+clamdscan

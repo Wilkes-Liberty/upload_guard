@@ -11,6 +11,7 @@ top_level: true
   <p>{% trans %}Keep the default scan scope to check all new files during Drupal validation. With Explicit integrations only, ordinary uploads skip automatic scans, including the ClamAV validation listener. Field rules still apply. Test an integration with the scanner offline to confirm it rejects unchecked files. Verified storage still scans its writes.{% endtrans %}</p>
   <p>{% trans %}Open Configuration → Media → Upload Guard. Set the maximum file size and select a unit. Check that PHP and the scanner support this size. Review signature age, concurrent scans and the time limit. Save the configuration. Protected uploads remain blocked until a valid size is set and every required scanner is ready.{% endtrans %}</p>
   <p>{% trans %}Server settings and configuration overrides lock individual limits. Contact your site operator to change these values.{% endtrans %}</p>
+  <p>{% trans %}For package imports, check which policy your site operator selected. Live services check each file, while on-demand scanning starts a local program when an import runs. Sites with independent review accept only the exact ZIP covered by a current approval. Test a changed copy and confirm that the importer rejects it. Review approvals before they expire.{% endtrans %}</p>
   <p>{{ help_route_link(settings, 'upload_guard.settings') }}</p>
 </details>
 <details>

@@ -55,7 +55,7 @@ final class SettingsForm extends ConfigFormBase {
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $report = $this->status->report();
-    $checks = $this->status->scannerMessages($report['scanner_checks']);
+    $checks = $this->status->checkMessages($report);
     if (!$report['validation_ready']) {
       $checks[] = $this->t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
     }
@@ -74,7 +74,7 @@ final class SettingsForm extends ConfigFormBase {
     $locked = $this->policy->isLocked('scan_scope');
     $form['scan_scope'] = [
       '#title' => $this->t('Scan scope'),
-      '#description' => $this->t('Choose explicit integrations only if you want to skip automatic scans for ordinary uploads. Upload Guard replaces the ClamAV validation listener, so it will not scan those files either. Drupal field rules still apply. Integrations such as 3D scene imports and verified storage always require clean scans.'),
+      '#description' => $this->t('Choose explicit integrations only if you want to skip automatic scans for ordinary uploads. Upload Guard replaces the ClamAV validation listener, so it will not scan those files either. Drupal field rules still apply. Package imports follow the policy set by the site operator. Verified storage still requires a live scanner.'),
     ];
     if ($locked) {
       $form['scan_scope'] += [
