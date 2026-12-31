@@ -66,7 +66,7 @@ final class UploadGuardHooks {
     $report = $this->status->report();
     $ready = $report['ready'];
     $severity = $ready ? 0 : 2;
-    $checks = $this->status->scannerMessages($report['scanner_checks']);
+    $checks = $this->status->checkMessages($report);
     if (!$report['validation_ready']) {
       $checks[] = $this->t('Check for missing or duplicate upload validators and conflicting antivirus file constraints.');
     }

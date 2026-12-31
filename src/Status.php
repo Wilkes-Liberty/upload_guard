@@ -27,6 +27,7 @@ final class Status {
     private readonly EventDispatcherInterface $dispatcher,
     private readonly ModuleHandlerInterface $modules,
     private readonly EntityTypeManagerInterface $entityTypes,
+    private readonly ?PackagePolicy $packages = NULL,
   ) {}
 
   /**
@@ -36,11 +37,48 @@ final class Status {
     $coverage = $this->coverage();
     $health = $this->policy->health();
     $scanner = !array_diff($health, ['ready']);
+    $packages = $this->packages?->report() ?? [];
+    $required = !$packages || $coverage['scan_scope'] !== 'integrations'
+      || $coverage['verified_storage'] || $coverage['file_gate_enabled']
+      || $coverage['s3fs_enabled'] || $this->modules->moduleExists('upload_guard_rescan')
+      || $this->modules->moduleExists('upload_guard_quarantine')
+      || $this->modules->moduleExists('upload_guard_downloads');
     return [
-      'ready' => $scanner && $coverage['validation_ready'],
+      'ready' => (!$required || $scanner) && $coverage['validation_ready'] && !in_array(FALSE, array_column($packages, 'ready'), TRUE),
       'scanner_ready' => $scanner,
       'scanner_checks' => $health,
-    ] + $coverage;
+    ] + $coverage + ($packages ? [
+      'package_policies' => $packages,
+      'default_scanner_required' => $required,
+    ] : []);
+  }
+
+  /**
+   * Reports the active checks without disclosing a path or review record.
+   */
+  public function checkMessages(array $report): array {
+    $checks = ($report['default_scanner_required'] ?? TRUE)
+      ? $this->scannerMessages($report['scanner_checks'])
+      : [$this->t('Package policies apply only to the integrations listed below. Other consumers still require their own live scanner.')];
+    foreach ($report['package_policies'] ?? [] as $scope => $status) {
+      $label = match ($status['mode']) {
+        'approved' => $this->t('Independently scanned archives. Renew approvals before they expire.'),
+        'on_demand' => $this->t('Local scanner starts when a package is submitted.'),
+        'live' => $this->t('Live scanner service. Every required provider must return a clean result.'),
+        default => $this->t('Invalid package policy.'),
+      };
+      $checks[] = $this->t('@scope — @label @state', [
+        '@scope' => $scope,
+        '@label' => $label,
+        '@state' => $status['ready'] ? $this->t('Ready') : $this->t('Imports blocked. Ask the site operator to check the server settings.'),
+      ]);
+      if (isset($status['renew_by'])) {
+        $checks[] = $this->t('Renew the earliest approval before @date UTC to keep imports available.', [
+          '@date' => gmdate('Y-m-d H:i:s', $status['renew_by']),
+        ]);
+      }
+    }
+    return $checks;
   }
 
   /**
